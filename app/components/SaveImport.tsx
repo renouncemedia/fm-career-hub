@@ -126,8 +126,8 @@ export default function SaveImport({db,career,session,onDone}:Props){
     const p=squadPlayers[i],key=normalise(p.fullName||p.name);
     const belongsToCareer=sameClub(p.club,targetClub)||sameClub(p.contractClub,targetClub);
     const isHistorical=!belongsToCareer;
-    const isLoanedOut=!!p.contractClub&&!!p.club&&!sameClub(p.contractClub,p.club);
-    const isLoanedIn=!!p.contractClub&&!!p.club&&sameClub(p.club,targetClub)&&!sameClub(p.contractClub,targetClub);
+    const isLoanedOut=sameClub(p.contractClub,targetClub)&&!!p.club&&!sameClub(p.club,targetClub);
+    const isLoanedIn=sameClub(p.club,targetClub)&&!!p.contractClub&&!sameClub(p.contractClub,targetClub);
     const lastSportingSeason=preview.save.history.playerSeasonRecords.filter(x=>x.personId===p.id).sort((a,b)=>b.seasonStart-a.seasonStart)[0];
     const lastSportingMatch=preview.save.history.playerMatchStats.filter(x=>x.personId===p.id).sort((a,b)=>(b.matchDate||"").localeCompare(a.matchDate||""))[0];
     const sportingPosition=isHistorical?(lastSportingMatch?.position||""):p.positions.join(", ");
