@@ -1630,8 +1630,13 @@ function parseMatchReports(archive, targetClubId, teamClubMap, onProgress) {
 }
 
 
-function buildPlayerClubHistory(transfers, people, gameDate, targetClubId, evidencedPlayerIds = []) {
-  const byPerson=new Map(),peopleById=new Map(people.map(person=>[person.id,person]));
+function buildPlayerClubHistory(transfers, people, gameDate, targetClubId, evidencedPlayerIds = [], matchStats = []) {
+  const byPerson=new Map(),peopleById=new Map(people.map(person=>[person.id,person])),statsByPerson=new Map();
+  for(const stat of matchStats) {
+    if(stat.clubId!==targetClubId)continue;
+    if(!statsByPerson.has(stat.personId))statsByPerson.set(stat.personId,[]);
+    statsByPerson.get(stat.personId).push(stat);
+  }
   for(const transfer of transfers) {
     if(!byPerson.has(transfer.personId)) byPerson.set(transfer.personId,[]);
     byPerson.get(transfer.personId).push(transfer);
@@ -1648,7 +1653,11 @@ function buildPlayerClubHistory(transfers, people, gameDate, targetClubId, evide
     let currentClub=null,currentStart=null,currentStatus='Plantel',entryType=null,entryFee=null;
     const add=(clubId,fromDate,toDate,status,type,fee)=>{
       if(clubId===null||clubId===undefined)return;
-      result.push({personId,clubId,fromDate,toDate,status,transferFee:null,
+      const matching=(statsByPerson.get(personId)||[])
+        .filter(stat=>(!fromDate||stat.matchDate>=fromDate)&&(!toDate||stat.matchDate<=toDate))
+        .sort((a,b)=>(b.matchDate||'').localeCompare(a.matchDate||''));
+      const shirtNumber=matching.find(stat=>Number.isInteger(stat.stats?.shirt)&&stat.stats.shirt>0)?.stats.shirt??null;
+      result.push({personId,clubId,fromDate,toDate,status,shirtNumber,transferFee:null,
         notes:'FM24 · entrada: '+(type||'Histórico')+(fee!==null&&fee!==undefined?' · valor original: '+fee+' GBP':'')});
     };
     for(const transfer of items) {
@@ -1848,7 +1857,7 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
     for(const player of report.players) {
       const person=rawPeopleById.get(player.personId);
       playerMatchStats.push({
-        ...player,fixtureId:report.fixtureId,stageId:fixture.stageId,
+        ...player,fixtureId:report.fixtureId,stageId:fixture.stageId,matchDate:fixture.date,
         homeTeam:report.homeTeam,awayTeam:report.awayTeam,clubId:teamClubMap.get(player.teamId)??null,
         playerName:person?.name||null,playerFullName:person?.fullName||person?.name||null,
         playerBirthDate:person?dateOf(person.birthYear,person.birthDay):null,
@@ -1863,7 +1872,7 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
     ...playerSeasonRecords.map(row=>row.personId),
     ...playerTransfers.map(row=>row.personId)
   ]);
-  const playerClubHistory = buildPlayerClubHistory(playerTransfers, people, gameDate, managedClub.id, [...evidencedPlayerIds]);
+  const playerClubHistory = buildPlayerClubHistory(playerTransfers, people, gameDate, managedClub.id, [...evidencedPlayerIds], playerMatchStats);
   const playerById = new Map(people.map(player=>[player.id,player]));
   const identityIds=new Set([...evidencedPlayerIds,...people
     .filter(player=>player.clubId===managedClub.id||player.contractClubId===managedClub.id)
