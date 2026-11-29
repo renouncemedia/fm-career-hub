@@ -1401,7 +1401,11 @@ function parsePlayerSeasonStats(archive, people, targetClubId, teamClubMap, glob
   }
   const dv = dvOf(dt), out = [], kindNames = ['Amigável','Liga','Taça','Continental','Seleção'];
   for (const [group, player] of owners) {
-    for (const offset of groups[group]) {
+    // Nem todos os grupos estatísticos encontrados nos jogadores têm uma
+    // lista correspondente no ficheiro de offsets; ignora esses grupos.
+    const playerGroup = groups[group];
+    if (!Array.isArray(playerGroup)) continue;
+    for (const offset of playerGroup) {
       const at = 8 + offset;
       if (offset < 0 || offset % 152 !== 0 || at + 152 > dt.length) continue;
       const teamId = dv.getUint32(at + 1, true), clubId = teamClubMap.get(teamId);
