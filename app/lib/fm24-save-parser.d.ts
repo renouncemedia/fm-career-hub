@@ -1,7 +1,7 @@
 export type FM24Player = {
   id: number; uid: number; name: string; fullName: string; age: number;
   birthDate: string; nationId: number; otherNationIds: number[]; clubId: number | null;
-  club: string | null; clubFullName: string | null; contractClubId: number | null; contractClub: string | null; contractClubFullName: string | null; loanedOut: boolean; loanDestination: string | null; ca: number; pa: number;
+  club: string | null; clubFullName: string | null; contractClubId: number | null; contractClub: string | null; contractClubFullName: string | null; loanedOut: boolean; loanDestination: string | null; ca: number; pa: number; wage?:number|null;
   positions: string[]; positionRatings: number[]; attributes: Record<string, number>;
   rawAttributes: number[]; statsGroup: number | null;
 };
@@ -16,7 +16,7 @@ export type FM24History = {
   playerMatchStats:{personId:number;teamId:number;clubId:number|null;fixtureId:number;stageId:number;homeTeam:number;awayTeam:number;started:boolean;minutesPlayed:number;position:string|null;rating:number|null;goals:number;assists:number;shots:number;shotsOnTarget:number;keyPasses:number;tackles:number;interceptions:number;passesCompleted:number;passesAttempted:number;yellowCards:number;redCards:number;ownGoals:number;playerOfTheMatch:boolean;stats:Record<string,number|boolean>}[];
   playerClubHistory:{personId:number;clubId:number;fromDate:string|null;toDate:string|null;status:string;transferFee:null;notes:string}[];
   playerIdentities:{id:number;uid:number;name:string;fullName:string;birthDate:string;nationId:number}[];
-  playerSeasonRecords:{personId:number;clubId:number;seasonStart:number;age?:number|null;ca?:number|null;pa?:number|null;appearances:number;starts:number;substituteAppearances:number;minutes:number;goals:number;assists:number;playerOfMatch:number;goalsConceded:number;cleanSheets:number;yellowCards:number;redCards:number;ratedAppearances:number;ratingTotal:number;averageRating:number|null;teamIds:number[];kindBreakdown:Record<string,{appearances:number;goals:number;assists:number;minutes:number}>}[];
+  playerSeasonRecords:{personId:number;clubId:number;seasonStart:number;age?:number|null;ca?:number|null;pa?:number|null;wage?:number|null;appearances:number;starts:number;substituteAppearances:number;minutes:number;goals:number;assists:number;playerOfMatch:number;goalsConceded:number;cleanSheets:number;yellowCards:number;redCards:number;ratedAppearances:number;ratingTotal:number;averageRating:number|null;teamIds:number[];kindBreakdown:Record<string,{appearances:number;goals:number;assists:number;minutes:number}>}[];
   trophies:{competitionUid:number;competitionKey:number;year:number;seasonStart:number;wonOn:string;competitionName?:string|null}[];
   managerPersonId:number|null;
   managerSpells:{personId:number;clubId:number;teamId:number;startedOn:string;endedOn:string|null;won:number;drawn:number;lost:number;reason:number;leagueWins:number;cupWins:number}[];
