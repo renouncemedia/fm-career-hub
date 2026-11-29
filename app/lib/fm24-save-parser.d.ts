@@ -8,7 +8,7 @@ export type FM24Player = {
 export type FM24Club = { id:number; uid:number; nation:number; name:string; shortName:string; offset:number };
 export type FM24History = {
   managedClubId:number|null;
-  clubs:{fm24ClubId:number;name:string;shortName:string;country:string|null;isPrimaryClub:boolean}[];
+  clubs:{fm24ClubId:number;name:string;shortName:string;country:string|null;city:string|null;isPrimaryClub:boolean}[];
   competitions:{uid:number;name:string;type:string;rawIds:number[]}[];
   seasons:{label:string;startDate:string;endDate:string;isCurrent:boolean}[];
   matches:{fixtureId:number;stageId:number;competitionUid:number|null;date:string;seasonStart:number;homeTeam:number;awayTeam:number;homeClubId:number|null;awayClubId:number|null;homeScore:number|null;awayScore:number|null;attendance:number|null;stadium?:string|null;minutes?:number;playerOfTheMatch?:number|null;competitionName?:string|null;competitionUid?:number}[];
