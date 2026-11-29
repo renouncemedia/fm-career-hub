@@ -145,7 +145,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
      playerPatch.full_name=p.fullName||p.name;
      playerPatch.date_of_birth=p.birthDate;
      playerPatch.nationality=(await import("../lib/fm24-save-parser")).NATIONS[String(p.nationId)]||null;
-     playerPatch.positions=isHistorical?(lastSportingMatch?.position?[lastSportingMatch.position]:[]):p.positions;
+     if(isHistorical){if(lastSportingMatch?.position)playerPatch.positions=[lastSportingMatch.position];}else playerPatch.positions=p.positions;
     }
     const linkId=existing?linkByPlayer.get(existing.id):null;
     const squadStatus=isHistorical?"Histórico Sporting":isLoanedOut?"Emprestado pelo Sporting":isLoanedIn?"Emprestado ao Sporting":"Plantel principal";
