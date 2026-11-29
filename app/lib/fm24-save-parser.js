@@ -1855,10 +1855,14 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
     fixture.competitionName=name||stageNameById.get(fixture.stageId)||null;
     fixture.competitionUid=canonicalUidByStage.get(fixture.stageId)||fixture.competitionUid||fixture.stageId;
     for(const player of report.players) {
+      const playerClubId=teamClubMap.get(player.teamId)??null;
+      // Os relatórios contêm os dois onzes; só entram as estatísticas dos
+      // jogadores que estavam efetivamente ao serviço do Sporting.
+      if(playerClubId!==managedClub.id)continue;
       const person=rawPeopleById.get(player.personId);
       playerMatchStats.push({
         ...player,fixtureId:report.fixtureId,stageId:fixture.stageId,matchDate:fixture.date,
-        homeTeam:report.homeTeam,awayTeam:report.awayTeam,clubId:teamClubMap.get(player.teamId)??null,
+        homeTeam:report.homeTeam,awayTeam:report.awayTeam,clubId:playerClubId,
         playerName:person?.name||null,playerFullName:person?.fullName||person?.name||null,
         playerBirthDate:person?dateOf(person.birthYear,person.birthDay):null,
         playerNationality:person?(NATIONS[String(person.nation)]||null):null,
