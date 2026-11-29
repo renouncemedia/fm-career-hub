@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { parseSave, type FM24Save, type FM24Player } from "../lib/fm24-save-parser";
 
 type Props = { db:any; career:any; session:any; onDone:()=>Promise<void> };
-type Preview = { save:FM24Save; fileName:string; existing:number; fresh:number; ambiguous:number; unmatched:number; squad:number; loanedOut:number; otherClubs:number; noClub:number };
+type Preview = { save:FM24Save; fileName:string; existing:number; fresh:number; ambiguous:number; unmatched:number; squad:number; historical:number; toImport:number; loanedOut:number; otherClubs:number; noClub:number };
 const normalise=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const uniqueByName=(players:FM24Player[])=>{const m=new Map<string,number>();for(const p of players){const k=normalise(p.fullName||p.name);m.set(k,(m.get(k)||0)+1);}return m;};
 const clubKey=(value:string|null|undefined)=>{
@@ -26,10 +26,11 @@ export default function SaveImport({db,career,session,onDone}:Props){
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [done,setDone]=useState("");
- const [historySections,setHistorySections]=useState<string[]>(["matches","competitions","seasons","trophies","transfers","playerSeasonRecords","playerMatchStats","playerClubHistory","managerSpells"]);
+ const [historySections,setHistorySections]=useState<string[]>(["clubs","matches","competitions","seasons","trophies","transfers","playerSeasonRecords","playerMatchStats","playerClubHistory","managerSpells"]);
  const [managerName,setManagerName]=useState(String(career?.manager_name||career?.name||"").replace(/\bGOAT\b/ig,"").trim());
- const historyOptions=[["matches","Jogos"],["competitions","Competições"],["seasons","Épocas"],["trophies","Troféus"],["transfers","Transferências"],["playerSeasonRecords","Estatísticas por época"],["playerMatchStats","Estatísticas por jogo"],["playerClubHistory","Histórico de clubes"],["managerSpells","Percurso do treinador"]];
- const counts=useMemo(()=>preview?{total:preview.save.players.length,existing:preview.existing,fresh:preview.fresh,ambiguous:preview.ambiguous,unmatched:preview.unmatched,squad:preview.squad,loanedOut:preview.loanedOut,otherClubs:preview.otherClubs,noClub:preview.noClub}:null,[preview]);
+ const historyOptions=[["clubs","Clubes de referência"],["matches","Jogos"],["competitions","Competições"],["seasons","Épocas"],["trophies","Troféus"],["transfers","Transferências"],["playerSeasonRecords","Estatísticas por época"],["playerMatchStats","Estatísticas por jogo"],["playerClubHistory","Histórico de clubes"],["managerSpells","Percurso do treinador"]];
+ const counts=useMemo(()=>preview?{total:preview.save.players.length,existing:preview.existing,fresh:preview.fresh,ambiguous:preview.ambiguous,unmatched:preview.unmatched,squad:preview.squad,historical:preview.historical,toImport:preview.toImport,loanedOut:preview.loanedOut,otherClubs:preview.otherClubs,noClub:preview.noClub}:null,[preview]);
+ const historyPlayerIds=(save:FM24Save)=>new Set<number>([...save.history.playerSeasonRecords.map(x=>x.personId),...save.history.playerMatchStats.map(x=>x.personId),...save.history.transfers.map(x=>x.personId),...save.history.playerClubHistory.map(x=>x.personId)]);
  async function inspect(file?:File){
   if(!file)return;
   setBusy(true);setError("");setDone("");setPreview(null);setProgress(0);
@@ -50,6 +51,9 @@ export default function SaveImport({db,career,session,onDone}:Props){
    }
    const countsByName=uniqueByName(save.players);let existing=0,fresh=0,ambiguous=0,unmatched=0,squad=0,loanedOut=0,otherClubs=0,noClub=0;
    const targetClub=String(career.club_name||"");
+   const historicIds=historyPlayerIds(save);
+   const importable=save.players.filter(p=>sameClub(p.club,targetClub)||sameClub(p.contractClub,targetClub)||historicIds.has(p.id));
+   const historical=importable.filter(p=>!sameClub(p.club,targetClub)&&!sameClub(p.contractClub,targetClub)).length;
    for(const p of save.players){
     const belongsToCareer=sameClub(p.club,targetClub)||sameClub(p.contractClub,targetClub);
     if(!belongsToCareer){if(!p.club)noClub++;else otherClubs++;continue;}
@@ -61,7 +65,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
     else fresh++;
    }
    unmatched=0;
-   setPreview({save,fileName:file.name,existing,fresh,ambiguous,unmatched,squad,loanedOut,otherClubs,noClub});
+   setPreview({save,fileName:file.name,existing,fresh,ambiguous,unmatched,squad,historical,toImport:importable.length,loanedOut,otherClubs,noClub});
    setMessage("Análise concluída. Confirma antes de importar.");
   }catch(e:any){setError(e.message||"Não foi possível analisar o save.");}
   setBusy(false);
@@ -93,13 +97,20 @@ export default function SaveImport({db,career,session,onDone}:Props){
    }
    const seen=new Set<string>(),rows:any[]=[];
    let skipped=0,created=0,updated=0;
-   const squadPlayers=preview.save.players.filter(p=>sameClub(p.club,String(career.club_name||""))||sameClub(p.contractClub,String(career.club_name||"")));
+   const targetClub=String(career.club_name||"Sporting CP");
+   const historicIds=historyPlayerIds(preview.save);
+   const squadPlayers=preview.save.players.filter(p=>sameClub(p.club,targetClub)||sameClub(p.contractClub,targetClub)||historicIds.has(p.id));
    if(!squadPlayers.length){
     const detected=[...new Set(preview.save.players.map(p=>p.club).filter(Boolean))].slice(0,20).join(", ");
     throw new Error("Não encontrei correspondência para o clube da carreira ("+(career.club_name||"não definido")+"). Clubes detetados no save: "+(detected||"nenhum identificado")+". Nenhum jogador foi importado.");
    }
    for(let i=0;i<squadPlayers.length;i++){
-    const p=squadPlayers[i],key=normalise(p.fullName||p.name),isLoanedOut=!!p.contractClub&&!!p.club&&!sameClub(p.contractClub,p.club);
+    const p=squadPlayers[i],key=normalise(p.fullName||p.name);
+    const belongsToCareer=sameClub(p.club,targetClub)||sameClub(p.contractClub,targetClub);
+    const isHistorical=!belongsToCareer;
+    const isLoanedOut=!!p.contractClub&&!!p.club&&!sameClub(p.contractClub,p.club);
+    const isLoanedIn=!!p.contractClub&&!!p.club&&sameClub(p.club,targetClub)&&!sameClub(p.contractClub,targetClub);
+    const lastSportingSeason=preview.save.history.playerSeasonRecords.filter(x=>x.personId===p.id).sort((a,b)=>b.seasonStart-a.seasonStart)[0];
     if(seen.has(String(p.id))){skipped++;continue;}seen.add(String(p.id));
     const candidates=byName.get(key)||[];
     const existing=byFmId.get(p.id)||(candidates.length===1?candidates[0]:null);
@@ -117,18 +128,20 @@ export default function SaveImport({db,career,session,onDone}:Props){
      playerPatch.positions=p.positions;
     }
     const linkId=existing?linkByPlayer.get(existing.id):null;
-    const careerPatch:any=existing?{updated_at:new Date().toISOString(),squad_status:isLoanedOut?"Emprestado":"Plantel principal"}:{
-     squad_status:isLoanedOut?"Emprestado":"Plantel principal",
-     club_name:p.club||null,position:p.positions.join(", "),ca:p.ca,
-     ca_novo:null,
-     pa:p.pa,age:p.age
+    const squadStatus=isHistorical?"Histórico Sporting":isLoanedOut?"Emprestado pelo Sporting":isLoanedIn?"Emprestado ao Sporting":"Plantel principal";
+    const careerPatch:any=existing?{updated_at:new Date().toISOString(),squad_status:squadStatus}:{
+     squad_status:squadStatus,club_name:isHistorical?"Sporting CP":(p.club||null),position:p.positions.join(", "),
+     ca:isHistorical?(lastSportingSeason?.ca??null):p.ca,ca_novo:null,
+     pa:isHistorical?(lastSportingSeason?.pa??null):p.pa,age:isHistorical?(lastSportingSeason?.age??null):p.age
     };
     if(existing){
-     careerPatch.ca=p.ca;
-     careerPatch.pa=p.pa;
-     careerPatch.age=p.age;
-     careerPatch.club_name=p.club||null;
+     careerPatch.club_name=isHistorical?"Sporting CP":(p.club||null);
      careerPatch.position=p.positions.join(", ");
+     if(isHistorical){
+      if(lastSportingSeason?.ca!=null)careerPatch.ca=lastSportingSeason.ca;
+      if(lastSportingSeason?.pa!=null)careerPatch.pa=lastSportingSeason.pa;
+      if(lastSportingSeason?.age!=null)careerPatch.age=lastSportingSeason.age;
+     }else{careerPatch.ca=p.ca;careerPatch.pa=p.pa;careerPatch.age=p.age;}
     }
     rows.push({
      player_id:existing?.id||null,
@@ -156,7 +169,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
     p_history:selectedHistory,
     p_job:{
      file_name:preview.fileName,
-     records_total:preview.save.players.length,
+     records_total:squadPlayers.length,
      records_created:created,
      records_updated:updated,
      records_skipped:skipped,
@@ -178,7 +191,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
   <div className="panel-actions"><button className="outline-btn" disabled={busy} onClick={()=>input.current?.click()}>{busy?"A analisar...":"Selecionar save .fm"}</button>{preview&&<button className="primary-btn" disabled={busy} onClick={()=>void apply()}>Importar save completo</button>}</div>
   {preview&&<div className="import-field-picker"><h3>Dados da carreira a importar</h3><p className="module-description">Esta secção controla apenas os dados históricos e gerais da carreira. Os dados dos jogadores são tratados automaticamente nos campos correspondentes do separador Equipa.</p><div className="form-grid">{historyOptions.map(([key,label])=><label key={key}><input type="checkbox" checked={historySections.includes(key)} onChange={e=>setHistorySections(old=>e.target.checked?[...old,key]:old.filter(x=>x!==key))}/> {label}</label>)}</div></div>}
   {busy&&<div style={{marginTop:14}}><div className="filters"><b>{progress}%</b><span>{message}</span></div><div style={{height:7,background:"var(--line)",borderRadius:8,overflow:"hidden"}}><div style={{height:"100%",width:progress+"%",background:"var(--accent)",transition:"width .2s"}}/></div></div>}
-  {preview&&<div className="stat-grid" style={{marginTop:10}}><article><span>JOGOS</span><strong>{preview.save.history.matches.length}</strong></article><article><span>COMPETIÇÕES</span><strong>{preview.save.history.competitions.length}</strong></article><article><span>TROFÉUS</span><strong>{preview.save.history.trophies.length}</strong></article><article><span>TRANSFERÊNCIAS</span><strong>{preview.save.history.transfers.length}</strong></article><article><span>ESTATÍSTICAS POR ÉPOCA</span><strong>{preview.save.history.playerSeasonRecords.length}</strong></article><article><span>ÉPOCAS</span><strong>{preview.save.history.seasons.length}</strong></article><article><span>PASSAGENS DO TREINADOR</span><strong>{preview.save.history.managerSpells.length}</strong></article><article><span>ESTATÍSTICAS DE JOGO</span><strong>{preview.save.history.playerMatchStats.length}</strong></article><article><span>HISTÓRICO DE CLUBES</span><strong>{preview.save.history.playerClubHistory.length}</strong></article></div>}{counts&&<><div className="stat-grid" style={{marginTop:16}}><article><span>JOGADORES NO SAVE</span><strong>{counts.total}</strong></article><article><span>DO TEU CLUBE</span><strong>{counts.squad}</strong></article><article><span>EMPRÉSTIMOS</span><strong>{counts.loanedOut}</strong></article><article><span>OUTROS CLUBES (IGNORADOS)</span><strong>{counts.otherClubs}</strong></article><article><span>SEM CLUBE (IGNORADOS)</span><strong>{counts.noClub}</strong></article></div><div className="stat-grid" style={{marginTop:10}}><article><span>JÁ NA CARREIRA</span><strong>{counts.existing}</strong></article><article><span>REGISTOS NOVOS</span><strong>{counts.fresh}</strong></article><article><span>NOMES AMBÍGUOS</span><strong>{counts.ambiguous}</strong></article><article><span>A IMPORTAR</span><strong>{counts.squad}</strong></article></div></>}
+  {preview&&<div className="stat-grid" style={{marginTop:10}}><article><span>JOGOS</span><strong>{preview.save.history.matches.length}</strong></article><article><span>COMPETIÇÕES</span><strong>{preview.save.history.competitions.length}</strong></article><article><span>TROFÉUS</span><strong>{preview.save.history.trophies.length}</strong></article><article><span>TRANSFERÊNCIAS</span><strong>{preview.save.history.transfers.length}</strong></article><article><span>ESTATÍSTICAS POR ÉPOCA</span><strong>{preview.save.history.playerSeasonRecords.length}</strong></article><article><span>ÉPOCAS</span><strong>{preview.save.history.seasons.length}</strong></article><article><span>PASSAGENS DO TREINADOR</span><strong>{preview.save.history.managerSpells.length}</strong></article><article><span>ESTATÍSTICAS DE JOGO</span><strong>{preview.save.history.playerMatchStats.length}</strong></article><article><span>HISTÓRICO DE CLUBES</span><strong>{preview.save.history.playerClubHistory.length}</strong></article></div>}{counts&&<><div className="stat-grid" style={{marginTop:16}}><article><span>JOGADORES NO SAVE</span><strong>{counts.total}</strong></article><article><span>ATUAIS DO SPORTING</span><strong>{counts.squad}</strong></article><article><span>HISTÓRICOS DO SPORTING</span><strong>{counts.historical}</strong></article><article><span>EMPRÉSTIMOS</span><strong>{counts.loanedOut}</strong></article><article><span>OUTROS CLUBES (IGNORADOS)</span><strong>{counts.otherClubs}</strong></article><article><span>SEM CLUBE (IGNORADOS)</span><strong>{counts.noClub}</strong></article></div><div className="stat-grid" style={{marginTop:10}}><article><span>JÁ NA CARREIRA</span><strong>{counts.existing}</strong></article><article><span>REGISTOS NOVOS</span><strong>{counts.fresh}</strong></article><article><span>NOMES AMBÍGUOS</span><strong>{counts.ambiguous}</strong></article><article><span>A IMPORTAR</span><strong>{counts.toImport}</strong></article></div></>}
   {preview&&preview.save.warnings.length>0&&<p className="alert">{preview.save.warnings.join(" ")}</p>}
   {error&&<p className="alert error">{error}</p>}{done&&<p className="alert success">{done}</p>}
  </section>;
