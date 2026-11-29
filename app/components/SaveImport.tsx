@@ -129,6 +129,8 @@ export default function SaveImport({db,career,session,onDone}:Props){
     const isLoanedOut=!!p.contractClub&&!!p.club&&!sameClub(p.contractClub,p.club);
     const isLoanedIn=!!p.contractClub&&!!p.club&&sameClub(p.club,targetClub)&&!sameClub(p.contractClub,targetClub);
     const lastSportingSeason=preview.save.history.playerSeasonRecords.filter(x=>x.personId===p.id).sort((a,b)=>b.seasonStart-a.seasonStart)[0];
+    const lastSportingMatch=preview.save.history.playerMatchStats.filter(x=>x.personId===p.id).sort((a,b)=>(b.matchDate||"").localeCompare(a.matchDate||""))[0];
+    const sportingPosition=isHistorical?(lastSportingMatch?.position||""):p.positions.join(", ");
     if(seen.has(String(p.id))){skipped++;continue;}seen.add(String(p.id));
     const candidates=byName.get(key)||[];
     const existing=byFmId.get(p.id)||(candidates.length===1?candidates[0]:null);
@@ -137,24 +139,24 @@ export default function SaveImport({db,career,session,onDone}:Props){
     const playerPatch:any=existing?{external_ids:externalIds,updated_at:new Date().toISOString()}:{
      full_name:p.fullName||p.name,date_of_birth:p.birthDate,
      nationality:(await import("../lib/fm24-save-parser")).NATIONS[String(p.nationId)]||null,
-     positions:p.positions,external_ids:externalIds
+     positions:isHistorical?(lastSportingMatch?.position?[lastSportingMatch.position]:[]):p.positions,external_ids:externalIds
     };
     if(existing){
      playerPatch.full_name=p.fullName||p.name;
      playerPatch.date_of_birth=p.birthDate;
      playerPatch.nationality=(await import("../lib/fm24-save-parser")).NATIONS[String(p.nationId)]||null;
-     playerPatch.positions=p.positions;
+     playerPatch.positions=isHistorical?(lastSportingMatch?.position?[lastSportingMatch.position]:[]):p.positions;
     }
     const linkId=existing?linkByPlayer.get(existing.id):null;
     const squadStatus=isHistorical?"Histórico Sporting":isLoanedOut?"Emprestado pelo Sporting":isLoanedIn?"Emprestado ao Sporting":"Plantel principal";
     const careerPatch:any=existing?{updated_at:new Date().toISOString(),squad_status:squadStatus}:{
-     squad_status:squadStatus,club_name:isHistorical?targetClub:(p.club||null),position:p.positions.join(", "),
+     squad_status:squadStatus,club_name:isHistorical?targetClub:(p.club||null),position:sportingPosition,
      ca:isHistorical?(lastSportingSeason?.ca??null):p.ca,ca_novo:null,
      pa:isHistorical?(lastSportingSeason?.pa??null):p.pa,age:isHistorical?(lastSportingSeason?.age??null):p.age
     };
     if(existing){
      careerPatch.club_name=isHistorical?targetClub:(p.club||null);
-     careerPatch.position=p.positions.join(", ");
+     careerPatch.position=sportingPosition;
      if(isHistorical){
       if(lastSportingSeason?.ca!=null)careerPatch.ca=lastSportingSeason.ca;
       if(lastSportingSeason?.pa!=null)careerPatch.pa=lastSportingSeason.pa;
