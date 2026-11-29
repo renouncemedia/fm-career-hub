@@ -53,6 +53,12 @@ declare
  v_match_id uuid;
  v_match_notes text;
  v_manager_spells_created integer := 0;
+ v_history_players_created integer := 0;
+ v_match_stats_missing_player integer := 0;
+ v_player_name text;
+ v_player_birth_date date;
+ v_player_nationality text;
+ v_player_uid text;
  v_started_on date;
  v_ended_on date;
  v_start_season_id uuid;
@@ -255,7 +261,24 @@ begin
   select p.id into v_player_id from public.players p
    where p.owner_id=v_owner and p.external_ids->'fm24'->>'id'=v_row->>'personId'
    limit 1;
-  if v_player_id is null then continue; end if;
+  if v_player_id is null then
+   -- Os relatórios de jogo incluem jogadores históricos que já não integram
+   -- o plantel atual. Criar uma ficha mínima para preservar a ligação da estatística.
+   v_player_name := coalesce(nullif(v_row->>'playerFullName',''),nullif(v_row->>'playerName',''));
+   if v_player_name is null then
+    v_match_stats_missing_player := v_match_stats_missing_player+1;
+    continue;
+   end if;
+   v_player_birth_date := nullif(v_row->>'playerBirthDate','')::date;
+   v_player_nationality := nullif(v_row->>'playerNationality','');
+   v_player_uid := nullif(v_row->>'playerUid','');
+   insert into public.players(owner_id,full_name,date_of_birth,nationality,external_ids,notes)
+   values(v_owner,v_player_name,v_player_birth_date,v_player_nationality,
+    jsonb_build_object('fm24',jsonb_build_object('id',v_row->>'personId','uid',v_player_uid)),
+    'Jogador histórico criado automaticamente a partir de estatísticas de jogo FM24.')
+   returning id into v_player_id;
+   v_history_players_created := v_history_players_created+1;
+  end if;
   v_match_notes := 'FM24 fixture='||coalesce(v_row->>'fixtureId','?')||
     '; stage='||coalesce(v_row->>'stageId','?')||
     '; homeTeam='||coalesce(v_row->>'homeTeam','?')||
@@ -459,7 +482,7 @@ begin
    'seasonsCreated',v_created_seasons,'matchesCreated',v_matches_created,
    'matchesUpdated',v_matches_updated,'transfersCreated',v_transfers_created,
    'seasonStatsCreated',v_stats_created,'seasonStatsUpdated',v_stats_updated,
-   'trophiesCreated',v_trophies_created,'matchStatsCreated',v_match_stats_created,'matchStatsUpdated',v_match_stats_updated,'playerClubHistoryCreated',v_player_club_history_created,'managerSpellsCreated',v_manager_spells_created
+   'trophiesCreated',v_trophies_created,'matchStatsCreated',v_match_stats_created,'matchStatsUpdated',v_match_stats_updated,'playerClubHistoryCreated',v_player_club_history_created,'managerSpellsCreated',v_manager_spells_created,'historyPlayersCreated',v_history_players_created,'matchStatsSkippedMissingPlayer',v_match_stats_missing_player
   )
  )
  where j.id=(select x.id from public.import_jobs x where x.owner_id=v_owner and x.career_id=p_career_id
@@ -471,7 +494,7 @@ begin
   'seasons_created',v_created_seasons,'matches_created',v_matches_created,
   'matches_updated',v_matches_updated,'transfers_created',v_transfers_created,
   'season_stats_created',v_stats_created,'season_stats_updated',v_stats_updated,
-  'trophies_created',v_trophies_created,'match_stats_created',v_match_stats_created,'match_stats_updated',v_match_stats_updated,'player_club_history_created',v_player_club_history_created,'manager_spells_created',v_manager_spells_created
+  'trophies_created',v_trophies_created,'match_stats_created',v_match_stats_created,'match_stats_updated',v_match_stats_updated,'player_club_history_created',v_player_club_history_created,'manager_spells_created',v_manager_spells_created,'history_players_created',v_history_players_created,'match_stats_skipped_missing_player',v_match_stats_missing_player
  ));
 end;
 $$;
