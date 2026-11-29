@@ -1943,6 +1943,9 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
     : (matches.length ? Math.min(...matches.map(match=>match.seasonStart)) : seasonStartOf(gameDate));
   const lastSeason=seasonStartOf(gameDate);
   if(Number.isFinite(firstManagerYear)&&firstManagerYear>=1900&&firstManagerYear<=lastSeason) {
+    // O save pode conservar épocas históricas de outras carreiras/equipas.
+    // A cronologia pedida começa na primeira época da carreira do treinador.
+    for(const year of [...seasonStarts]) if(year<firstManagerYear) seasonStarts.delete(year);
     for(let year=firstManagerYear;year<=lastSeason;year++) seasonStarts.add(year);
   }
   const seasons = [...seasonStarts].filter(y=>y>=1900&&y<=2200).sort((a,b)=>a-b).map(year=>({
