@@ -130,12 +130,12 @@ export default function SaveImport({db,career,session,onDone}:Props){
     const linkId=existing?linkByPlayer.get(existing.id):null;
     const squadStatus=isHistorical?"Histórico Sporting":isLoanedOut?"Emprestado pelo Sporting":isLoanedIn?"Emprestado ao Sporting":"Plantel principal";
     const careerPatch:any=existing?{updated_at:new Date().toISOString(),squad_status:squadStatus}:{
-     squad_status:squadStatus,club_name:isHistorical?"Sporting CP":(p.club||null),position:p.positions.join(", "),
+     squad_status:squadStatus,club_name:isHistorical?targetClub:(p.club||null),position:p.positions.join(", "),
      ca:isHistorical?(lastSportingSeason?.ca??null):p.ca,ca_novo:null,
      pa:isHistorical?(lastSportingSeason?.pa??null):p.pa,age:isHistorical?(lastSportingSeason?.age??null):p.age
     };
     if(existing){
-     careerPatch.club_name=isHistorical?"Sporting CP":(p.club||null);
+     careerPatch.club_name=isHistorical?targetClub:(p.club||null);
      careerPatch.position=p.positions.join(", ");
      if(isHistorical){
       if(lastSportingSeason?.ca!=null)careerPatch.ca=lastSportingSeason.ca;
@@ -148,7 +148,11 @@ export default function SaveImport({db,career,session,onDone}:Props){
      link_id:linkId||null,
      player_patch:playerPatch,
      career_patch:careerPatch,
-     snapshot:{
+     snapshot:isHistorical?{
+      ca:lastSportingSeason?.ca??null,pa:lastSportingSeason?.pa??null,
+      attributes:{},seasonStart:lastSportingSeason?.seasonStart??null,
+      historical:true,source:"Save FM24"
+     }:{
       ca:p.ca,pa:p.pa,
       attributes:{...p.attributes,positionRatings:p.positionRatings,rawAttributes:p.rawAttributes,gameDate:preview.save.gameDate,formatVersion:preview.save.formatVersion},
       source:"Save FM24"
