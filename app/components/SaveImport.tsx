@@ -30,10 +30,10 @@ export default function SaveImport({db,career,session,onDone}:Props){
  const [managerName,setManagerName]=useState(String(career?.manager_name||career?.name||"").replace(/\bGOAT\b/ig,"").trim());
  const historyOptions=[["clubs","Clubes de referência"],["matches","Jogos"],["competitions","Competições"],["seasons","Épocas"],["trophies","Troféus"],["transfers","Transferências"],["playerSeasonRecords","Estatísticas por época"],["playerMatchStats","Estatísticas por jogo"],["playerClubHistory","Histórico de clubes"],["managerSpells","Percurso do treinador"]];
  const counts=useMemo(()=>preview?{total:preview.save.players.length,existing:preview.existing,fresh:preview.fresh,ambiguous:preview.ambiguous,unmatched:preview.unmatched,squad:preview.squad,historical:preview.historical,toImport:preview.toImport,loanedOut:preview.loanedOut,otherClubs:preview.otherClubs,noClub:preview.noClub}:null,[preview]);
- const historyPlayerIds=(save:FM24Save)=>new Set<number>([...save.history.playerSeasonRecords.map(x=>x.personId),...save.history.playerMatchStats.map(x=>x.personId),...save.history.transfers.map(x=>x.personId),...save.history.playerClubHistory.map(x=>x.personId),...save.history.playerIdentities.map(x=>x.id)]);
+ const historyPlayerIds=(save:FM24Save)=>new Set<number>([...save.history.playerSeasonRecords.map(x=>x.personId),...save.history.playerMatchStats.map(x=>x.personId),...save.history.transfers.map(x=>x.personId),...save.history.playerClubHistory.map(x=>x.personId),...(save.history.playerIdentities||[]).map(x=>x.id)]);
  const playersForSporting=(save:FM24Save,targetClub:string):FM24Player[]=>{
   const byId=new Map<number,FM24Player>(save.players.map(p=>[p.id,p]));
-  for(const person of save.history.playerIdentities){
+  for(const person of (save.history.playerIdentities||[])){
    if(byId.has(person.id))continue;
    const birthDate=person.birthDate;
    const year=Number(save.gameDate.slice(0,4));
@@ -79,7 +79,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
     if(belongsToCareer){squad++;if(p.contractClub&&p.club&&!sameClub(p.contractClub,p.club))loanedOut++;}
     const match=byFmId.get(p.id)||((byName.get(normalise(p.fullName||p.name))||[]).length===1?(byName.get(normalise(p.fullName||p.name))||[])[0]:null);
     if(match){if(linkByPlayer.has(match.id))existing++;else fresh++;}
-    else if((byName.get(normalise(p.fullName||p.name))||[]).length>1||(countsByName.get(normalise(p.fullName||p.name))||0)>1)ambiguous++;
+    else if((byName.get(normalise(p.fullName||p.name))||[]).length>1||(countsByName.get(normalise(p.fullName||p.name))||0)>1){ambiguous++;fresh++;}
     else fresh++;
    }
    unmatched=0;
@@ -132,7 +132,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
     if(seen.has(String(p.id))){skipped++;continue;}seen.add(String(p.id));
     const candidates=byName.get(key)||[];
     const existing=byFmId.get(p.id)||(candidates.length===1?candidates[0]:null);
-    if(candidates.length>1&&!byFmId.has(p.id)){skipped++;continue;}
+    // Sem correspondência inequívoca pelo nome, criar um perfil com o ID FM24 em vez de associar ao jogador errado.
     const externalIds={...(existing?.external_ids||{}),fm24:{id:p.id,uid:p.uid,formatVersion:preview.save.formatVersion}};
     const playerPatch:any=existing?{external_ids:externalIds,updated_at:new Date().toISOString()}:{
      full_name:p.fullName||p.name,date_of_birth:p.birthDate,
