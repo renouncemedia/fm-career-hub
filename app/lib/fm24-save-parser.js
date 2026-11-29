@@ -1957,7 +1957,7 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
   for (const transfer of [...transfers,...playerTransfers]) { if(transfer.fromClubId!==null)clubIds.add(transfer.fromClubId);if(transfer.toClubId!==null)clubIds.add(transfer.toClubId); }
   const clubMap = new Map(clubs.map(c=>[c.id,c]));
   const historyClubs = [...clubIds].filter(id=>id!==null&&clubMap.has(id)).map(id=>{
-    const c=clubMap.get(id);return {fm24ClubId:c.id,name:c.name,shortName:c.shortName,country:NATIONS[String(c.nation)]||null,city:c.id===managedClub.id?"Lisboa":null,isPrimaryClub:c.id===managedClub.id};
+    const c=clubMap.get(id);return {fm24ClubId:c.id,name:c.name,shortName:c.shortName,country:NATIONS[String(c.nation)]||null,city:c.id===managedClub.id?"Lisboa":null,foundedYear:c.id===managedClub.id?1906:null,isPrimaryClub:c.id===managedClub.id};
   });
   const warnings=[];
   if(managerHistory.warning) warnings.push(managerHistory.warning);
