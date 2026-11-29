@@ -1885,9 +1885,16 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
     }:null;
   }).filter(Boolean);
   const currentSeason = seasonStartOf(gameDate);
-  for(const stat of playerSeasonRecords) if(stat.seasonStart===currentSeason) {
+  for(const stat of playerSeasonRecords) {
     const player=playerById.get(stat.personId);
-    if(player) { stat.age=player.age; stat.ca=player.ca; stat.pa=player.pa; stat.wage=player.wage??null; }
+    if(!player)continue;
+    if(stat.age==null&&player.birthDate) {
+      const birthMonth=Number(player.birthDate.slice(5,7)),birthDay=Number(player.birthDate.slice(8,10));
+      stat.age=stat.seasonStart-Number(player.birthDate.slice(0,4))-(birthMonth>7||(birthMonth===7&&birthDay>1)?1:0);
+    }
+    if(stat.seasonStart===currentSeason) {
+      stat.age=player.age;stat.ca=player.ca;stat.pa=player.pa;stat.wage=player.wage??null;
+    }
   }
   const trophies = parseTrophies(archive, managedClub.id, teamClubMap, competitionKeys);
   const managerHistory = parseManagerSpellsForClub(archive, rawPeople, managerName, managedClub.id, teams, matches, gameDate);
