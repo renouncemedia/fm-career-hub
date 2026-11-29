@@ -30,7 +30,24 @@ export default function SaveImport({db,career,session,onDone}:Props){
  const [managerName,setManagerName]=useState(String(career?.manager_name||career?.name||"").replace(/\bGOAT\b/ig,"").trim());
  const historyOptions=[["clubs","Clubes de referência"],["matches","Jogos"],["competitions","Competições"],["seasons","Épocas"],["trophies","Troféus"],["transfers","Transferências"],["playerSeasonRecords","Estatísticas por época"],["playerMatchStats","Estatísticas por jogo"],["playerClubHistory","Histórico de clubes"],["managerSpells","Percurso do treinador"]];
  const counts=useMemo(()=>preview?{total:preview.save.players.length,existing:preview.existing,fresh:preview.fresh,ambiguous:preview.ambiguous,unmatched:preview.unmatched,squad:preview.squad,historical:preview.historical,toImport:preview.toImport,loanedOut:preview.loanedOut,otherClubs:preview.otherClubs,noClub:preview.noClub}:null,[preview]);
- const historyPlayerIds=(save:FM24Save)=>new Set<number>([...save.history.playerSeasonRecords.map(x=>x.personId),...save.history.playerMatchStats.map(x=>x.personId),...save.history.transfers.map(x=>x.personId),...save.history.playerClubHistory.map(x=>x.personId)]);
+ const historyPlayerIds=(save:FM24Save)=>new Set<number>([...save.history.playerSeasonRecords.map(x=>x.personId),...save.history.playerMatchStats.map(x=>x.personId),...save.history.transfers.map(x=>x.personId),...save.history.playerClubHistory.map(x=>x.personId),...save.history.playerIdentities.map(x=>x.id)]);
+ const playersForSporting=(save:FM24Save,targetClub:string):FM24Player[]=>{
+  const byId=new Map<number,FM24Player>(save.players.map(p=>[p.id,p]));
+  for(const person of save.history.playerIdentities){
+   if(byId.has(person.id))continue;
+   const birthDate=person.birthDate;
+   const year=Number(save.gameDate.slice(0,4));
+   const age=birthDate?year-Number(birthDate.slice(0,4))-(save.gameDate.slice(5)<birthDate.slice(5)?1:0):0;
+   byId.set(person.id,{
+    id:person.id,uid:person.uid,name:person.name,fullName:person.fullName,age,birthDate,
+    nationId:person.nationId,otherNationIds:[],clubId:null,club:null,clubFullName:null,
+    contractClubId:null,contractClub:null,contractClubFullName:null,loanedOut:false,loanDestination:null,
+    ca:0,pa:0,positions:[],positionRatings:[],attributes:{},rawAttributes:[],statsGroup:null
+   });
+  }
+  const ids=historyPlayerIds(save);
+  return [...byId.values()].filter(p=>sameClub(p.club,targetClub)||sameClub(p.contractClub,targetClub)||ids.has(p.id));
+ };
  async function inspect(file?:File){
   if(!file)return;
   setBusy(true);setError("");setDone("");setPreview(null);setProgress(0);
@@ -49,10 +66,11 @@ export default function SaveImport({db,career,session,onDone}:Props){
     if(Number.isFinite(fmId)&&p.external_ids?.fm24?.id!==undefined)byFmId.set(fmId,p);
     const k=normalise(p.full_name||"");if(k){const a=byName.get(k)||[];a.push(p);byName.set(k,a);}
    }
-   const countsByName=uniqueByName(save.players);let existing=0,fresh=0,ambiguous=0,unmatched=0,squad=0,loanedOut=0,otherClubs=0,noClub=0;
+   let existing=0,fresh=0,ambiguous=0,unmatched=0,squad=0,loanedOut=0,otherClubs=0,noClub=0;
    const targetClub=String(career.club_name||"");
    const historicIds=historyPlayerIds(save);
-   const importable=save.players.filter(p=>sameClub(p.club,targetClub)||sameClub(p.contractClub,targetClub)||historicIds.has(p.id));
+   const importable=playersForSporting(save,targetClub);
+   const countsByName=uniqueByName(importable);
    const historical=importable.filter(p=>!sameClub(p.club,targetClub)&&!sameClub(p.contractClub,targetClub)).length;
    for(const p of save.players){
     const belongsToCareer=sameClub(p.club,targetClub)||sameClub(p.contractClub,targetClub);
@@ -99,7 +117,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
    let skipped=0,created=0,updated=0;
    const targetClub=String(career.club_name||"Sporting CP");
    const historicIds=historyPlayerIds(preview.save);
-   const squadPlayers=preview.save.players.filter(p=>sameClub(p.club,targetClub)||sameClub(p.contractClub,targetClub)||historicIds.has(p.id));
+   const squadPlayers=playersForSporting(preview.save,targetClub);
    if(!squadPlayers.length){
     const detected=[...new Set(preview.save.players.map(p=>p.club).filter(Boolean))].slice(0,20).join(", ");
     throw new Error("Não encontrei correspondência para o clube da carreira ("+(career.club_name||"não definido")+"). Clubes detetados no save: "+(detected||"nenhum identificado")+". Nenhum jogador foi importado.");
