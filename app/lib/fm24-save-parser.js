@@ -1893,7 +1893,11 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
   const historyClubs = [...clubIds].filter(id=>id!==null&&clubMap.has(id)).map(id=>{
     const c=clubMap.get(id);return {fm24ClubId:c.id,name:c.name,shortName:c.shortName,country:NATIONS[String(c.nation)]||null};
   });
-  return {managedClubId:managedClub.id,clubs:historyClubs,competitions:[...competitionMap.values()],seasons,matches,transfers,playerClubHistory,playerSeasonRecords,playerMatchStats,trophies,managerPersonId:managerHistory.managerPersonId,managerSpells:managerHistory.spells,warnings:managerHistory.warning?[managerHistory.warning]:[]};
+  const warnings=[];
+  if(managerHistory.warning) warnings.push(managerHistory.warning);
+  const missingMatchPlayerIds=new Set(playerMatchStats.filter(stat=>!rawPeopleById.has(stat.personId)).map(stat=>stat.personId));
+  if(missingMatchPlayerIds.size) warnings.push(`${missingMatchPlayerIds.size} jogadores presentes nas estatísticas de jogo não têm identidade completa no save; as respetivas estatísticas não poderão ser associadas com segurança.`);
+  return {managedClubId:managedClub.id,clubs:historyClubs,competitions:[...competitionMap.values()],seasons,matches,transfers,playerClubHistory,playerSeasonRecords,playerMatchStats,trophies,managerPersonId:managerHistory.managerPersonId,managerSpells:managerHistory.spells,warnings};
 }
 
 /* ---------- orquestrador: parseSave ---------- */
