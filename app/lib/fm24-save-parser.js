@@ -1878,7 +1878,7 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
   const currentSeason = seasonStartOf(gameDate);
   for(const stat of playerSeasonRecords) if(stat.seasonStart===currentSeason) {
     const player=playerById.get(stat.personId);
-    if(player) { stat.age=player.age; stat.ca=player.ca; stat.pa=player.pa; }
+    if(player) { stat.age=player.age; stat.ca=player.ca; stat.pa=player.pa; stat.wage=player.wage??null; }
   }
   const trophies = parseTrophies(archive, managedClub.id, teamClubMap, competitionKeys);
   const managerHistory = parseManagerSpellsForClub(archive, rawPeople, managerName, managedClub.id, teams, matches, gameDate);
@@ -1991,7 +1991,7 @@ async function parseSave(rawBytes, onProgress = () => {}, options = {}) {
     // The first positive-wage row identifies the owning club; loan rows at
     // the destination club generally have zero wage.
     const contractWindow = b.subarray(Math.max(0, p.offset - 4000), p.offset);
-    let contractClubId = null;
+    let contractClubId = null, contractWage = null;
     const personIdBytes = new Uint8Array(4);
     new DataView(personIdBytes.buffer).setUint32(0, p.id, true);
     for (let row = 0; row + 19 <= contractWindow.length; row++) {
@@ -2001,7 +2001,7 @@ async function parseSave(rawBytes, onProgress = () => {}, options = {}) {
           contractWindow[row+16] !== 1 || contractWindow[row+18] !== 0) continue;
       const wage = new DataView(contractWindow.buffer, contractWindow.byteOffset, contractWindow.byteLength).getUint32(row+12, true);
       const team = new DataView(contractWindow.buffer, contractWindow.byteOffset, contractWindow.byteLength).getUint32(row+4, true);
-      if (wage > 0 && teamMap.get(team)?.club != null) { contractClubId = teamMap.get(team).club; break; }
+      if (wage > 0 && teamMap.get(team)?.club != null) { contractClubId = teamMap.get(team).club; contractWage = wage; break; }
     }
     const loanedOut = contractClubId !== null && clubId !== null && contractClubId !== clubId;
     const raw = [...ab.raw, ...p.personality];
@@ -2014,7 +2014,7 @@ async function parseSave(rawBytes, onProgress = () => {}, options = {}) {
       nationId: p.nation, otherNationIds: p.otherNations, clubId,
       club: clubId === null ? null : (clubMap.get(clubId)?.shortName ?? null),
       clubFullName: clubId === null ? null : (clubMap.get(clubId)?.name ?? null),
-      contractClubId,
+      contractClubId, wage:contractWage,
       contractClub: contractClubId === null ? null : (clubMap.get(contractClubId)?.shortName ?? null),
       contractClubFullName: contractClubId === null ? null : (clubMap.get(contractClubId)?.name ?? null),
       loanedOut,
