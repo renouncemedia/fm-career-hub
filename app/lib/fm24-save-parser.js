@@ -1865,6 +1865,16 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
   ]);
   const playerClubHistory = buildPlayerClubHistory(playerTransfers, people, gameDate, managedClub.id, [...evidencedPlayerIds]);
   const playerById = new Map(people.map(player=>[player.id,player]));
+  const identityIds=new Set([...evidencedPlayerIds,...people
+    .filter(player=>player.clubId===managedClub.id||player.contractClubId===managedClub.id)
+    .map(player=>player.id)]);
+  const playerIdentities=[...identityIds].map(id=>{
+    const person=rawPeopleById.get(id);
+    return person?{
+      id:person.id,uid:person.uid,name:person.name,fullName:person.fullName||person.name,
+      birthDate:dateOf(person.birthYear,person.birthDay),nationId:person.nation
+    }:null;
+  }).filter(Boolean);
   const currentSeason = seasonStartOf(gameDate);
   for(const stat of playerSeasonRecords) if(stat.seasonStart===currentSeason) {
     const player=playerById.get(stat.personId);
@@ -1930,7 +1940,7 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
   if(managerHistory.warning) warnings.push(managerHistory.warning);
   const missingMatchPlayerIds=new Set(playerMatchStats.filter(stat=>!rawPeopleById.has(stat.personId)).map(stat=>stat.personId));
   if(missingMatchPlayerIds.size) warnings.push(`${missingMatchPlayerIds.size} jogadores presentes nas estatísticas de jogo não têm identidade completa no save; as respetivas estatísticas não poderão ser associadas com segurança.`);
-  return {managedClubId:managedClub.id,clubs:historyClubs,competitions:[...competitionMap.values()],seasons,matches,transfers,playerClubHistory,playerSeasonRecords,playerMatchStats,trophies,managerPersonId:managerHistory.managerPersonId,managerSpells:managerHistory.spells,warnings};
+  return {managedClubId:managedClub.id,clubs:historyClubs,competitions:[...competitionMap.values()],seasons,matches,transfers,playerClubHistory,playerSeasonRecords,playerMatchStats,playerIdentities,trophies,managerPersonId:managerHistory.managerPersonId,managerSpells:managerHistory.spells,warnings};
 }
 
 /* ---------- orquestrador: parseSave ---------- */
