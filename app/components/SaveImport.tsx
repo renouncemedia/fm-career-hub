@@ -165,7 +165,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
    });
    if(result.error)throw result.error;
    const summary=result.data||{};
-   const history=summary.history||{};setDone("Save importado: "+(summary.records_created??created)+" jogadores novos, "+(summary.records_updated??updated)+" atualizados; "+(history.matches_created??0)+" jogos, "+(history.transfers_created??0)+" transferências, "+(history.season_stats_created??0)+" registos estatísticos por época, "+(history.match_stats_created??0)+" estatísticas de jogo, "+(history.player_club_history_created??0)+" passagens no histórico de clubes, "+(history.trophies_created??0)+" troféus e "+(history.manager_spells_created??0)+" passagens do treinador.");
+   const history=summary.history||{};setDone("Save importado: "+(summary.records_created??created)+" jogadores novos, "+(summary.records_updated??updated)+" atualizados; "+(history.matches_created??0)+" jogos, "+(history.transfers_created??0)+" transferências, "+(history.season_stats_created??0)+" registos estatísticos por época, "+(history.match_stats_created??0)+" estatísticas de jogo, "+(history.history_players_created??0)+" jogadores históricos associados, "+(history.match_stats_skipped_missing_player??0)+" estatísticas sem jogador identificado, "+(history.player_club_history_created??0)+" passagens no histórico de clubes, "+(history.trophies_created??0)+" troféus e "+(history.manager_spells_created??0)+" passagens do treinador.");
    setPreview(null);await onDone();
   }catch(e:any){setError(e.message||"Erro ao guardar os dados importados.");}
   setBusy(false);
