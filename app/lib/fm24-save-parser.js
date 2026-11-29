@@ -1775,7 +1775,7 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
     : null;
   const exactClub = clubs.find(c => normalise(c.shortName) === target || normalise(c.name) === target);
   const managedClub = sportingPortugal || exactClub;
-  if (!managedClub) return {managedClubId:null,clubs:[],competitions:[],seasons:[],matches:[],transfers:[],playerClubHistory:[],playerSeasonRecords:[],playerMatchStats:[],trophies:[],managerPersonId:null,managerSpells:[],warnings:['Não foi possível associar o clube da carreira aos clubes do save; o histórico não foi importado.']};
+  if (!managedClub) return {managedClubId:null,clubs:[],competitions:[],seasons:[],matches:[],transfers:[],playerClubHistory:[],playerSeasonRecords:[],playerMatchStats:[],playerIdentities:[],trophies:[],managerPersonId:null,managerSpells:[],warnings:['Não foi possível associar o clube da carreira aos clubes do save; o histórico não foi importado.']};
   const teamClubMap = new Map(teams.filter(t=>t.club!==null).map(t=>[t.ordinal+1,t.club]));
   onProgress?.(84, 'A preparar o histórico da carreira…');
   const matches = parseFixtures(archive, managedClub.id, teamClubMap, stageMap, onProgress);
