@@ -56,9 +56,9 @@ export default function SaveImport({db,career,session,onDone}:Props){
    const historical=importable.filter(p=>!sameClub(p.club,targetClub)&&!sameClub(p.contractClub,targetClub)).length;
    for(const p of save.players){
     const belongsToCareer=sameClub(p.club,targetClub)||sameClub(p.contractClub,targetClub);
-    if(!belongsToCareer){if(!p.club)noClub++;else otherClubs++;continue;}
-    squad++;
-    if(p.contractClub&&p.club&&!sameClub(p.contractClub,p.club))loanedOut++;
+    const isHistorical=historicIds.has(p.id);
+    if(!belongsToCareer&&!isHistorical){if(!p.club)noClub++;else otherClubs++;continue;}
+    if(belongsToCareer){squad++;if(p.contractClub&&p.club&&!sameClub(p.contractClub,p.club))loanedOut++;}
     const match=byFmId.get(p.id)||((byName.get(normalise(p.fullName||p.name))||[]).length===1?(byName.get(normalise(p.fullName||p.name))||[])[0]:null);
     if(match){if(linkByPlayer.has(match.id))existing++;else fresh++;}
     else if((byName.get(normalise(p.fullName||p.name))||[]).length>1||(countsByName.get(normalise(p.fullName||p.name))||0)>1)ambiguous++;
