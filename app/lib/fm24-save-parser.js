@@ -1723,16 +1723,25 @@ function parseManagerSpellsForClub(archive, rawPeople, managerName, targetClubId
     }
     if(records.length) recordsByManager.set(candidate.managerId,{...candidate,records});
   }
-  // O FM24 pode criar vários IDs internos para a mesma pessoa ao longo
-  // da carreira. Todos os registos associados ao mesmo treinador/equipa
-  // fazem parte do percurso e devem ser reunidos cronologicamente.
-  const allRecords=[...recordsByManager.values()].flatMap(entry=>entry.records);
-  if(!allRecords.length) return {managerPersonId:manager.id,spells:[],warning:'O treinador foi identificado, mas o save não contém passagens históricas válidas para a equipa principal.'};
-  const seen=new Set();
-  const spells=allRecords.sort((a,b)=>a.startedOn.localeCompare(b.startedOn)).filter(record=>{
-    const key=[record.teamId,record.startedOn,record.endedOn||'',record.won,record.drawn,record.lost].join('|');
-    if(seen.has(key))return false;seen.add(key);return true;
-  });
+  // manager_manager.dat contém várias referências associadas à pessoa
+  // (incluindo membros da estrutura técnica). O primeiro ID válido é o
+  // registo principal do treinador; agregar os restantes cria passagens
+  // sobrepostas e atribui ao treinador os resultados de outras pessoas.
+  const selected=managerIds.find(x=>recordsByManager.has(x.managerId));
+  if(!selected) return {managerPersonId:manager.id,spells:[],warning:'O treinador foi identificado, mas o save não contém passagens históricas válidas para a equipa principal.'};
+  const spells=recordsByManager.get(selected.managerId).records
+    .filter(record=>{
+      const startYear=Number(record.startedOn.slice(0,4));
+      const endYear=record.endedOn?Number(record.endedOn.slice(0,4)):null;
+      return startYear>=1950 && startYear<=Number(gameDate.slice(0,4)) &&
+        (!record.endedOn || (record.endedOn>=record.startedOn && endYear<=Number(gameDate.slice(0,4))));
+    })
+    .sort((a,b)=>a.startedOn.localeCompare(b.startedOn));
+  for(let i=1;i<spells.length;i++) {
+    if(spells[i-1].endedOn && spells[i].startedOn<spells[i-1].endedOn)
+      return {managerPersonId:manager.id,spells:[],warning:'O histórico do treinador contém períodos sobrepostos e foi excluído para evitar importar passagens incorretas.'};
+  }
+  if(!spells.length) return {managerPersonId:manager.id,spells:[],warning:'O registo principal do treinador não contém passagens com datas válidas.'};
   return {managerPersonId:manager.id,spells,warning:null};
 }
 
@@ -1798,6 +1807,7 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
     canonicalUidByStage.set(stageId,uid);
     competitionNameByUid.set(uid,name);
   }
+  const rawPeopleById = new Map(rawPeople.filter(person=>person.id>=0).map(person=>[person.id,person]));
   const playerMatchStats = [];
   for (const report of matchReports) {
     const key=[report.fixtureId,report.homeTeam,report.awayTeam].join('|');
@@ -1817,10 +1827,17 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
     fixture.playerOfTheMatch=report.playerOfTheMatch;
     fixture.competitionName=name||stageNameById.get(fixture.stageId)||null;
     fixture.competitionUid=canonicalUidByStage.get(fixture.stageId)||fixture.competitionUid||fixture.stageId;
-    for(const player of report.players) playerMatchStats.push({
-      ...player,fixtureId:report.fixtureId,stageId:fixture.stageId,
-      homeTeam:report.homeTeam,awayTeam:report.awayTeam,clubId:teamClubMap.get(player.teamId)??null
-    });
+    for(const player of report.players) {
+      const person=rawPeopleById.get(player.personId);
+      playerMatchStats.push({
+        ...player,fixtureId:report.fixtureId,stageId:fixture.stageId,
+        homeTeam:report.homeTeam,awayTeam:report.awayTeam,clubId:teamClubMap.get(player.teamId)??null,
+        playerName:person?.name||null,playerFullName:person?.fullName||person?.name||null,
+        playerBirthDate:person?dateOf(person.birthYear,person.birthDay):null,
+        playerNationality:person?(NATIONS[String(person.nation)]||null):null,
+        playerUid:person?.uid??null
+      });
+    }
   }
   const playerSeasonRecords = parsePlayerSeasonStats(archive, people, managedClub.id, teamClubMap, globalGroupCounts, onProgress);
   const playerById = new Map(people.map(player=>[player.id,player]));
