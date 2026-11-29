@@ -1333,7 +1333,6 @@ function parseFixtures(archive, targetClubId, teamClubMap, stageMap, onProgress)
 function parseTransfers(archive, people, targetClubId, teamClubMap, onProgress) {
   const raw = archive.member('transfer_man.dat'), first = findMagic(raw);
   if (first < 0) return {clubTransfers:[],playerTransfers:[]};
-  const careerIds = new Set(people.filter(p => p.clubId === targetClubId || p.contractClubId === targetClubId).map(p => p.id));
   const parts = [raw.subarray(0, first)];
   let count = 0;
   forEachInnerBlock(raw, block => { parts.push(block); count++; });
@@ -1357,8 +1356,12 @@ function parseTransfers(archive, people, targetClubId, teamClubMap, onProgress) 
       fromClubId,toClubId,fee,addOns:Math.max(0,feeWithAddOns-fee),currency:'GBP',
       originalFee:fee,originalFeeWithAddOns:feeWithAddOns
     };
-    if(careerIds.has(personId)) playerTransfers.push(entry);
-    if(fromClubId===targetClubId||toClubId===targetClubId) clubTransfers.push(entry);
+    if(fromClubId===targetClubId||toClubId===targetClubId) {
+      clubTransfers.push(entry);
+      // A lista de jogadores relevantes nasce das operações que envolvem
+      // o Sporting, independentemente do clube atual do jogador.
+      playerTransfers.push(entry);
+    }
   }
   onProgress?.(91, 'A ler transferências do clube e dos jogadores…');
   const sort=(items)=>items.sort((a,b)=>a.date.localeCompare(b.date));
@@ -1390,8 +1393,10 @@ function parsePlayerSeasonStats(archive, people, targetClubId, teamClubMap, glob
   const ls = archive.member('rgman/player_stats_hist_ls.dat');
   const groups = readStatGroups(ls), counts = globalGroupCounts || new Map();
   const owners = new Map();
+  // O grupo estatístico existe também para jogadores que já saíram do Sporting.
+  // A propriedade do grupo tem de ser resolvida globalmente; a equipa é filtrada
+  // em cada registo de 152 bytes, não pela situação atual do jogador.
   for (const p of people) {
-    if (p.clubId !== targetClubId && p.contractClubId !== targetClubId) continue;
     if (Number.isInteger(p.statsGroup) && counts.get(p.statsGroup) === 1) owners.set(p.statsGroup, p);
   }
   const dv = dvOf(dt), out = [], kindNames = ['Amigável','Liga','Taça','Continental','Seleção'];
@@ -1625,14 +1630,19 @@ function parseMatchReports(archive, targetClubId, teamClubMap, onProgress) {
 }
 
 
-function buildPlayerClubHistory(transfers, people, gameDate) {
+function buildPlayerClubHistory(transfers, people, gameDate, targetClubId, evidencedPlayerIds = []) {
   const byPerson=new Map(),peopleById=new Map(people.map(person=>[person.id,person]));
   for(const transfer of transfers) {
     if(!byPerson.has(transfer.personId)) byPerson.set(transfer.personId,[]);
     byPerson.get(transfer.personId).push(transfer);
   }
+  const allIds=new Set([...byPerson.keys(),...evidencedPlayerIds]);
+  for(const person of people) {
+    if(person.clubId===targetClubId||person.contractClubId===targetClubId) allIds.add(person.id);
+  }
   const result=[];
-  for(const [personId,items] of byPerson) {
+  for(const personId of allIds) {
+    const items=byPerson.get(personId)||[];
     items.sort((a,b)=>a.date.localeCompare(b.date));
     const person=peopleById.get(personId);
     let currentClub=null,currentStart=null,currentStatus='Plantel',entryType=null,entryFee=null;
@@ -1655,17 +1665,26 @@ function buildPlayerClubHistory(transfers, people, gameDate) {
       entryFee=transfer.fee;
     }
     const finalClub=person?.clubId??null;
+    const contractClub=person?.contractClubId??null;
     if(finalClub!==null) {
       if(currentClub!==null&&currentClub!==finalClub) {
         add(currentClub,currentStart,gameDate,currentStatus,entryType,entryFee);
         currentClub=finalClub;currentStart=null;entryType=null;entryFee=null;
       }
-      const loaned=person?.contractClubId!==null&&person?.contractClubId!==undefined&&person.contractClubId!==finalClub;
+      const loaned=contractClub!==null&&contractClub!==finalClub;
       add(finalClub,currentStart,null,loaned?'Emprestado':'Plantel',entryType,entryFee);
+      if(loaned&&contractClub===targetClubId) {
+        const loanStart=[...items].reverse().find(x=>x.fromClubId===targetClubId&&x.toClubId===finalClub)?.date||null;
+        add(targetClubId,loanStart,null,'Emprestado','Empréstimo',null);
+      }
     } else if(currentClub!==null) add(currentClub,currentStart,gameDate,currentStatus,entryType,entryFee);
+    if(!items.length && evidencedPlayerIds.includes(personId) &&
+       person?.clubId!==targetClubId && person?.contractClubId!==targetClubId) {
+      add(targetClubId,null,null,'Histórico','Presença confirmada em dados do Sporting',null);
+    }
   }
   const seen=new Set();
-  return result.filter(row=>{
+  return result.filter(row=>row.clubId===targetClubId).filter(row=>{
     const key=[row.personId,row.clubId,row.fromDate||'',row.toDate||'',row.status,row.notes].join('|');
     if(seen.has(key))return false;seen.add(key);return true;
   });
@@ -1763,7 +1782,6 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
   const transferData = parseTransfers(archive, people, managedClub.id, teamClubMap, onProgress);
   const transfers = transferData.clubTransfers;
   const playerTransfers = transferData.playerTransfers;
-  const playerClubHistory = buildPlayerClubHistory(playerTransfers, people, gameDate);
   const matchReports = parseMatchReports(archive, managedClub.id, teamClubMap, onProgress);
   const fixturesByComposite = new Map();
   for (const match of matches) {
@@ -1840,6 +1858,12 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
     }
   }
   const playerSeasonRecords = parsePlayerSeasonStats(archive, people, managedClub.id, teamClubMap, globalGroupCounts, onProgress);
+  const evidencedPlayerIds = new Set([
+    ...playerMatchStats.map(row=>row.personId),
+    ...playerSeasonRecords.map(row=>row.personId),
+    ...playerTransfers.map(row=>row.personId)
+  ]);
+  const playerClubHistory = buildPlayerClubHistory(playerTransfers, people, gameDate, managedClub.id, [...evidencedPlayerIds]);
   const playerById = new Map(people.map(player=>[player.id,player]));
   const currentSeason = seasonStartOf(gameDate);
   for(const stat of playerSeasonRecords) if(stat.seasonStart===currentSeason) {
@@ -1882,6 +1906,15 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
   for (const spell of playerClubHistory) { const d=spell.fromDate||spell.toDate; if(d) seasonStarts.add(seasonStartOf(d)); }
   for (const spell of managerHistory.spells) { if(spell.startedOn) seasonStarts.add(seasonStartOf(spell.startedOn)); if(spell.endedOn) seasonStarts.add(seasonStartOf(spell.endedOn)); }
   if (gameDate) seasonStarts.add(seasonStartOf(gameDate));
+  // Preservar também épocas sem jogos/estatísticas individuais: completar a
+  // cronologia desde a primeira passagem conhecida do treinador no Sporting.
+  const firstManagerYear=managerHistory.spells.length
+    ? Math.min(...managerHistory.spells.map(spell=>seasonStartOf(spell.startedOn)))
+    : (matches.length ? Math.min(...matches.map(match=>match.seasonStart)) : seasonStartOf(gameDate));
+  const lastSeason=seasonStartOf(gameDate);
+  if(Number.isFinite(firstManagerYear)&&firstManagerYear>=1900&&firstManagerYear<=lastSeason) {
+    for(let year=firstManagerYear;year<=lastSeason;year++) seasonStarts.add(year);
+  }
   const seasons = [...seasonStarts].filter(y=>y>=1900&&y<=2200).sort((a,b)=>a-b).map(year=>({
     label:year+'/'+String(year+1).slice(-2),startDate:year+'-07-01',endDate:(year+1)+'-06-30',
     isCurrent:!!gameDate && seasonStartOf(gameDate)===year
@@ -1891,7 +1924,7 @@ function buildHistory(archive, competitionKeys, stageMap, people, rawPeople, clu
   for (const transfer of [...transfers,...playerTransfers]) { if(transfer.fromClubId!==null)clubIds.add(transfer.fromClubId);if(transfer.toClubId!==null)clubIds.add(transfer.toClubId); }
   const clubMap = new Map(clubs.map(c=>[c.id,c]));
   const historyClubs = [...clubIds].filter(id=>id!==null&&clubMap.has(id)).map(id=>{
-    const c=clubMap.get(id);return {fm24ClubId:c.id,name:c.name,shortName:c.shortName,country:NATIONS[String(c.nation)]||null};
+    const c=clubMap.get(id);return {fm24ClubId:c.id,name:c.name,shortName:c.shortName,country:NATIONS[String(c.nation)]||null,isPrimaryClub:c.id===managedClub.id};
   });
   const warnings=[];
   if(managerHistory.warning) warnings.push(managerHistory.warning);
