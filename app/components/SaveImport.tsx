@@ -34,6 +34,8 @@ export default function SaveImport({db,career,session,onDone}:Props){
  const [error,setError]=useState("");
  const [playerDone,setPlayerDone]=useState("");
  const [historyDone,setHistoryDone]=useState("");
+ const [confirmPlayers,setConfirmPlayers]=useState(false);
+ const [confirmHistory,setConfirmHistory]=useState(false);
  const [historySections,setHistorySections]=useState<string[]>([
   "clubs","matches","competitions","seasons","trophies","transfers",
   "playerSeasonRecords","playerMatchStats","playerClubHistory","managerSpells"
@@ -60,7 +62,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
 
  async function inspect(file?:File){
   if(!file)return;
-  setBusy(true);setError("");setPlayerDone("");setHistoryDone("");setPreview(null);setProgress(0);
+  setBusy(true);setError("");setPlayerDone("");setHistoryDone("");setConfirmPlayers(false);setConfirmHistory(false);setPreview(null);setProgress(0);
   try{
    if(!file.name.toLowerCase().endsWith(".fm"))throw new Error("Seleciona um ficheiro de save com extensão .fm.");
    const bytes=new Uint8Array(await file.arrayBuffer());
@@ -244,35 +246,40 @@ export default function SaveImport({db,career,session,onDone}:Props){
     <p className="module-description">Este módulo trata apenas jogadores ligados ao Sporting CP ou contratados pelo Sporting CP, incluindo empréstimos de entrada e saída. Não importa jogos, competições, épocas ou qualquer outro histórico.</p>
     <div className="form-grid">
      <label>Tipo de importação
-      <select value={playerMode} onChange={e=>setPlayerMode(e.target.value as "all"|"new"|"existing")}>
+      <select value={playerMode} onChange={e=>{setPlayerMode(e.target.value as "all"|"new"|"existing");setConfirmPlayers(false);}}>
        <option value="all">Todos os jogadores elegíveis</option>
        <option value="new">Apenas jogadores novos</option>
        <option value="existing">Apenas jogadores existentes</option>
       </select>
      </label>
      <label>PA mínimo para importar
-      <input type="number" min="0" max="200" value={minPA} onChange={e=>setMinPA(e.target.value)} />
+      <input type="number" min="0" max="200" value={minPA} onChange={e=>{setMinPA(e.target.value);setConfirmPlayers(false);}} />
      </label>
     </div>
     <h4>Campos a atualizar nos jogadores existentes</h4>
     <div className="form-grid">
-     {PLAYER_FIELDS.map(([key,label])=><label key={key}><input type="checkbox" checked={playerFields.includes(key)} onChange={e=>setPlayerFields(old=>e.target.checked?[...old,key]:old.filter(x=>x!==key))}/> {label}</label>)}
+     {PLAYER_FIELDS.map(([key,label])=><label key={key}><input type="checkbox" checked={playerFields.includes(key)} onChange={e=>{setPlayerFields(old=>e.target.checked?[...old,key]:old.filter(x=>x!==key));setConfirmPlayers(false);}}/> {label}</label>)}
     </div>
     <div style={{marginTop:12}}>
-     <label><input type="checkbox" checked={updateCaNovo} onChange={e=>setUpdateCaNovo(e.target.checked)}/> Atualizar também o CA Novo</label>
+     <label><input type="checkbox" checked={updateCaNovo} onChange={e=>{setUpdateCaNovo(e.target.checked);setConfirmPlayers(false);}}/> Atualizar também o CA Novo</label>
      {updateCaNovo&&<label style={{display:"block",marginTop:8}}>Atualizar CA Novo apenas com PA igual ou superior a
-      <input type="number" min="0" max="200" value={minPACaNovo} onChange={e=>setMinPACaNovo(e.target.value)} style={{maxWidth:110,marginLeft:8}}/>
+      <input type="number" min="0" max="200" value={minPACaNovo} onChange={e=>{setMinPACaNovo(e.target.value);setConfirmPlayers(false);}} style={{maxWidth:110,marginLeft:8}}/>
      </label>}
     </div>
     <p className="module-description">O filtro de PA limita os jogadores incluídos nesta importação. O limite do CA Novo é independente. Nos jogadores novos são criados os campos base necessários; as opções acima controlam as atualizações dos perfis já existentes.</p>
-    <div className="panel-actions"><button className="primary-btn" disabled={busy} onClick={()=>void applyPlayers()}>{busy?"A importar...":"Importar jogadores"}</button></div>
+    <div className="stat-grid" style={{marginTop:12}}><article><span>JOGADORES APÓS FILTRO DE PA</span><strong>{playersForSporting(preview.save,String(career?.club_name||"Sporting CP")).filter(p=>(Number(p.pa)||0)>=(Math.max(0,Number(minPA)||0))).length}</strong></article><article><span>MODO SELECIONADO</span><strong>{playerMode==="all"?"Todos":playerMode==="new"?"Apenas novos":"Apenas existentes"}</strong></article></div>
+    <div className="panel-actions">{!confirmPlayers?<button className="primary-btn" disabled={busy} onClick={()=>setConfirmPlayers(true)}>Pré-visualizar e confirmar jogadores</button>:<>
+     <span className="module-description">Confirma a importação de jogadores com os filtros e campos selecionados. O histórico ficará inalterado.</span>
+     <button className="primary-btn" disabled={busy} onClick={()=>void applyPlayers()}>Confirmar e importar jogadores</button>
+     <button className="outline-btn" disabled={busy} onClick={()=>setConfirmPlayers(false)}>Cancelar</button>
+    </>}</div>
     {playerDone&&<p className="alert success">{playerDone}</p>}
    </div>
    <div className="import-field-picker" style={{marginTop:18}}>
     <h3>2. Importação dos restantes dados</h3>
     <p className="module-description">Importa apenas os dados históricos selecionados. Esta ação não cria, atualiza nem altera os perfis ou os valores CA, PA e CA Novo dos jogadores. As estatísticas são associadas apenas a jogadores que já tenham um identificador FM24 guardado; os restantes ficam por associar.</p>
     <div className="form-grid">
-     {historyOptions.map(([key,label])=><label key={key}><input type="checkbox" checked={historySections.includes(key)} disabled={key==="clubs"} onChange={e=>setHistorySections(old=>e.target.checked?[...old,key]:old.filter(x=>x!==key))}/> {label}</label>)}
+     {historyOptions.map(([key,label])=><label key={key}><input type="checkbox" checked={historySections.includes(key)} disabled={key==="clubs"} onChange={e=>{setHistorySections(old=>e.target.checked?[...old,key]:old.filter(x=>x!==key));setConfirmHistory(false);}}/> {label}</label>)}
     </div>
     <div className="stat-grid" style={{marginTop:12}}>
      <article><span>JOGOS</span><strong>{preview.save.history.matches.length}</strong></article>
@@ -285,7 +292,11 @@ export default function SaveImport({db,career,session,onDone}:Props){
      <article><span>HISTÓRICO DE CLUBES</span><strong>{preview.save.history.playerClubHistory.length}</strong></article>
      <article><span>PERCURSO DO TREINADOR</span><strong>{preview.save.history.managerSpells.length}</strong></article>
     </div>
-    <div className="panel-actions"><button className="primary-btn" disabled={busy} onClick={()=>void applyHistory()}>{busy?"A importar...":"Importar restantes dados"}</button></div>
+    <div className="panel-actions">{!confirmHistory?<button className="primary-btn" disabled={busy} onClick={()=>setConfirmHistory(true)}>Pré-visualizar e confirmar histórico</button>:<>
+     <span className="module-description">Confirma a importação dos restantes dados selecionados. Não serão criados nem atualizados perfis de jogadores.</span>
+     <button className="primary-btn" disabled={busy} onClick={()=>void applyHistory()}>Confirmar e importar restantes dados</button>
+     <button className="outline-btn" disabled={busy} onClick={()=>setConfirmHistory(false)}>Cancelar</button>
+    </>}</div>
     {historyDone&&<p className="alert success">{historyDone}</p>}
    </div>
   </>}
