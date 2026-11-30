@@ -72,7 +72,7 @@ export default function Records({module,db,career,session,players}:{module:strin
  const competitionName=(id:string|null)=>competitions.find(x=>x.id===id)?.name||"Competição por identificar";
  const seasonName=(id:string|null)=>seasons.find(x=>x.id===id)?.name||"Época por identificar";
  const normalize=(v:string)=>String(v||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
- const managedClub=clubs.find(x=>["sportingclubedeportugal","sportingcp"].includes(normalize(x.name))||normalize(x.short_name)==="sportingcp")||clubs.find(x=>normalize(x.name)===normalize(career?.club_name))||clubs.find(x=>normalize(x.name).includes(normalize(career?.club_name||"__none__")));
+ const managedClub=clubs.find(x=>["sportingclubedeportugal","sportingcp"].includes(normalize(x.name)))||clubs.find(x=>normalize(x.name)===normalize(career?.club_name))||clubs.find(x=>normalize(x.name).includes(normalize(career?.club_name||"__none__")));
  const matchSide=(m:any)=>managedClub?.id===m.home_club_id?"home":managedClub?.id===m.away_club_id?"away":null;
  const matchResult=(m:any)=>{const side=matchSide(m);if(!side||m.home_score==null||m.away_score==null)return "unknown";const gf=side==="home"?m.home_score:m.away_score,ga=side==="home"?m.away_score:m.home_score;return gf>ga?"win":gf<ga?"loss":"draw";};
  const matchRows=module==="Jogos"?shown.filter(m=>(competitionFilter==="all"||m.competition_id===competitionFilter)&&(resultFilter==="all"||matchResult(m)===resultFilter)):shown;
