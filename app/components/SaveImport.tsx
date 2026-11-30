@@ -5,7 +5,7 @@ import { parseSave, NATIONS, type FM24Save, type FM24Player } from "../lib/fm24-
 type Props = { db:any; career:any; session:any; onDone:()=>Promise<void> };
 type Preview = {
  save:FM24Save; fileName:string; existing:number; fresh:number; ambiguous:number;
- squad:number; loanedOut:number; otherClubs:number; noClub:number; filteredByPA:number;
+ squad:number; loanedOut:number; otherClubs:number; noClub:number;
 };
 const normalise=(s:string)=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const clubKey=(value:string|null|undefined)=>{
@@ -40,7 +40,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
   "clubs","matches","competitions","seasons","trophies","transfers",
   "playerSeasonRecords","playerMatchStats","playerClubHistory","managerSpells"
  ]);
- const [managerName,setManagerName]=useState(String(career?.manager_name||career?.name||"").replace(/\bGOAT\b/ig,"").trim());
+ const [managerName]=useState(String(career?.manager_name||career?.name||"").replace(/\bGOAT\b/ig,"").trim());
  const [playerMode,setPlayerMode]=useState<"all"|"new"|"existing">("all");
  const [minPA,setMinPA]=useState("0");
  const [playerFields,setPlayerFields]=useState<string[]>(PLAYER_FIELDS.map(x=>x[0]));
@@ -53,10 +53,6 @@ export default function SaveImport({db,career,session,onDone}:Props){
   ["playerMatchStats","Estatísticas por jogo"],["playerClubHistory","Histórico de clubes"],
   ["managerSpells","Percurso do treinador"]
  ];
- const historyTotal=(save:FM24Save)=>save.history.matches.length+save.history.competitions.length+
-  save.history.seasons.length+save.history.trophies.length+save.history.transfers.length+
-  save.history.playerSeasonRecords.length+save.history.playerMatchStats.length+
-  save.history.playerClubHistory.length+save.history.managerSpells.length;
  const playersForSporting=(save:FM24Save,targetClub:string):FM24Player[]=>
   save.players.filter(p=>sameClub(p.club,targetClub)||sameClub(p.contractClub,targetClub));
 
@@ -91,7 +87,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
     if(sameClub(p.club,targetClub)||sameClub(p.contractClub,targetClub))continue;
     if(p.club||p.contractClub)otherClubs++;else noClub++;
    }
-   setPreview({save,fileName:file.name,existing,fresh,ambiguous,squad:squad.length,loanedOut,otherClubs,noClub,filteredByPA});
+   setPreview({save,fileName:file.name,existing,fresh,ambiguous,squad:squad.length,loanedOut,otherClubs,noClub});
    setMessage("Análise concluída. As duas importações podem agora ser executadas separadamente.");
   }catch(e:any){setError(e.message||"Não foi possível analisar o save.");}
   setBusy(false);
