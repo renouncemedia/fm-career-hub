@@ -21,12 +21,49 @@ const configs:Record<string,Config>={
 };
 const blank=(cfg:Config)=>Object.fromEntries(cfg.fields.map(f=>[f.key,f.key==="currency"?"EUR":f.type==="boolean"?false:f.type==="json"?"{}":""]));
 const asNum=(v:any)=>v===""||v===null?null:Number(v);
+async function fetchAllRows(query:any,pageSize=500){
+ const data:any[]=[];
+ for(let offset=0;;offset+=pageSize){
+  const result=await query.range(offset,offset+pageSize-1);
+  if(result.error)return {data:null,error:result.error};
+  const page=result.data||[];data.push(...page);
+  if(page.length<pageSize)break;
+ }
+ return {data,error:null};
+}
 export default function Records({module,db,career,session,players}:{module:string;db:any;career:any;session:any;players:PlayerOption[]}){
  const cfg=configs[module];const [rows,setRows]=useState<any[]>([]);const [seasons,setSeasons]=useState<Option[]>([]);const [clubs,setClubs]=useState<Option[]>([]);const [competitions,setCompetitions]=useState<Option[]>([]);const [matches,setMatches]=useState<Option[]>([]);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[editing,setEditing]=useState<any>(null),[draft,setDraft]=useState<Record<string,any>>({}),[query,setQuery]=useState(""),[modalOpen,setModalOpen]=useState(false),[seasonFilter,setSeasonFilter]=useState("all");
- const refresh=useCallback(async()=>{if(!cfg||!career?.id)return;setBusy(true);setError("");let q=db.from(cfg.table).select("*");if(cfg.ownerOnly)q=q.eq("owner_id",session.user.id);else if(cfg.careerScoped===false){const mr=await db.from("matches").select("id").eq("career_id",career.id);if(mr.error){setError(mr.error.message);setBusy(false);return;}const ids=(mr.data||[]).map((x:any)=>x.id);if(!ids.length){setRows([]);setBusy(false);return;}q=q.in("match_id",ids);}else q=q.eq("career_id",career.id);if(cfg.fields.some(f=>f.key==="season_id")&&seasonFilter!=="all")q=q.eq("season_id",seasonFilter);const r=await q.order(cfg.order||"created_at",{ascending:false});if(r.error)setError(r.error.message);else{const data=r.data||[];setRows(cfg.title==="Clubes"?data.filter((club:any)=>{const n=String(club.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");const s=String(club.short_name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");return n==="sportingclubedeportugal"||n==="sportingcp"||n==="sporting"||s==="sportingcp"||s==="sporting";}).map((club:any)=>({...club,country:club.country||"Portugal",city:club.city||"Lisboa",founded_year:club.founded_year||1906})):data);}setBusy(false);},[cfg,db,career?.id,session?.user?.id,seasonFilter]);
+ const refresh=useCallback(async()=>{
+  if(!cfg||!career?.id)return;
+  setBusy(true);setError("");
+  let data:any[]=[];
+  if(cfg.careerScoped===false){
+   const mr=await fetchAllRows(db.from("matches").select("id").eq("career_id",career.id).order("played_at",{ascending:false}));
+   if(mr.error){setError(mr.error.message);setBusy(false);return;}
+   const ids=(mr.data||[]).map((x:any)=>x.id);
+   for(let i=0;i<ids.length;i+=200){
+    const part=await fetchAllRows(db.from(cfg.table).select("*").in("match_id",ids.slice(i,i+200)).order(cfg.order||"created_at",{ascending:false}));
+    if(part.error){setError(part.error.message);setBusy(false);return;}
+    data.push(...(part.data||[]));
+   }
+  }else{
+   let q=db.from(cfg.table).select("*");
+   if(cfg.ownerOnly)q=q.eq("owner_id",session.user.id);else q=q.eq("career_id",career.id);
+   if(cfg.fields.some(f=>f.key==="season_id")&&seasonFilter!=="all")q=q.eq("season_id",seasonFilter);
+   const result=await fetchAllRows(q.order(cfg.order||"created_at",{ascending:false}));
+   if(result.error){setError(result.error.message);setBusy(false);return;}
+   data=result.data||[];
+  }
+  setRows(cfg.title==="Clubes"?data.filter((club:any)=>{
+   const n=String(club.name||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+   const s=String(club.short_name||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+   return n==="sportingclubedeportugal"||n==="sportingcp"||n==="sporting"||s==="sportingcp"||s==="sporting";
+  }).map((club:any)=>({...club,country:club.country||"Portugal",city:club.city||"Lisboa",founded_year:club.founded_year||1906})):data);
+  setBusy(false);
+ },[cfg,db,career?.id,session?.user?.id,seasonFilter]);
  useEffect(()=>{void refresh();},[refresh]);
- useEffect(()=>{if(!career?.id)return;Promise.all([db.from("seasons").select("id,name:label").eq("career_id",career.id),db.from("clubs").select("id,name").eq("owner_id",session.user.id),db.from("competitions").select("id,name").eq("career_id",career.id),db.from("matches").select("id,played_at,home_score,away_score").eq("career_id",career.id)]).then(([s,c,k,m])=>{setSeasons(s.data||[]);setClubs(c.data||[]);setCompetitions(k.data||[]);setMatches((m.data||[]).map((x:any)=>({id:x.id,name:(x.played_at?new Date(x.played_at).toLocaleDateString("pt-PT")+" · ":"")+"Jogo "+(x.home_score??"—")+"-"+(x.away_score??"—")})));});},[db,career?.id,session?.user?.id]);
+ useEffect(()=>{if(!career?.id)return;Promise.all([fetchAllRows(db.from("seasons").select("id,name:label").eq("career_id",career.id)),fetchAllRows(db.from("clubs").select("id,name").eq("owner_id",session.user.id)),fetchAllRows(db.from("competitions").select("id,name").eq("career_id",career.id)),fetchAllRows(db.from("matches").select("id,played_at,home_score,away_score").eq("career_id",career.id).order("played_at",{ascending:false}))]).then(([s,c,k,m])=>{setSeasons(s.data||[]);setClubs(c.data||[]);setCompetitions(k.data||[]);setMatches((m.data||[]).map((x:any)=>({id:x.id,name:(x.played_at?new Date(x.played_at).toLocaleDateString("pt-PT")+" · ":"")+"Jogo "+(x.home_score??"—")+"-"+(x.away_score??"—")})));});},[db,career?.id,session?.user?.id]);
  const opts=(key:string):Option[]=>key==="currency"?[{id:"EUR",name:"EUR"},{id:"GBP",name:"GBP"}]:key==="player_id"?players.map(p=>({id:p.id,name:p.name})):key==="season_id"?seasons:key==="match_id"?matches:key==="competition_id"?competitions:["club_id","from_club_id","to_club_id","home_club_id","away_club_id"].includes(key)?clubs:[];
  const label=(row:any,key:string)=>{if(key==="player_id")return players.find(p=>p.id===row[key])?.name||"Jogador";if(key==="match_id")return matches.find(p=>p.id===row[key])?.name||"Jogo";if(key==="season_id")return seasons.find(p=>p.id===row[key])?.name||"Época";if(key==="competition_id")return competitions.find(p=>p.id===row[key])?.name||"Competição";if(["club_id","from_club_id","to_club_id","home_club_id","away_club_id"].includes(key))return clubs.find(p=>p.id===row[key])?.name||"—";return row[key]??"—";};
  const shown=useMemo(()=>rows.filter(r=>cfg.fields.map(f=>String(label(r,f.key))).join(" ").toLowerCase().includes(query.toLowerCase())),[rows,query,seasons,clubs,competitions,players]);
