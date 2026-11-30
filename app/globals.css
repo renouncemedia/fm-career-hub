@@ -615,7 +615,7 @@ body{background:radial-gradient(1100px 420px at 12% -8%,rgba(0,163,92,.13),trans
 @media(max-width:560px){.match-main{grid-template-columns:1fr 24px 16px;gap:8px;padding:12px}.match-date{grid-column:1}.match-teams{grid-column:1;grid-row:2}.match-meta{grid-column:1;grid-row:3}.match-result{grid-column:2;grid-row:1/4}.match-expand{grid-column:3;grid-row:1/4}.match-teams span{font-size:10px}.match-score{font-size:15px}.match-kpis article strong{font-size:23px}}
 
 .competition-summary{margin:18px 0 20px;padding:15px;border:1px solid var(--glass-border);border-radius:13px;background:rgba(255,255,255,.018)}
-.competition-summary-head{display:flex;justify-content:space-between;align-items:end;gap:12px;margin-bottom:10px}
+.competition-summary-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:10px}
 .competition-summary-head .eyebrow{margin-bottom:5px}
 .competition-summary-head h3{font-size:14px;margin:0;font-weight:650}
 .competition-summary-head>span{font-size:10px;color:var(--muted)}
