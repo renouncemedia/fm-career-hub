@@ -476,5 +476,4 @@ begin
   'trophies_created',v_trophies_created,'match_stats_created',v_match_stats_created,'match_stats_updated',v_match_stats_updated,'player_club_history_created',v_player_club_history_created,'manager_spells_created',v_manager_spells_created
  ));
 end;
-$function$
-
+$function$;
