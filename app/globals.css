@@ -587,3 +587,29 @@ body{background:radial-gradient(1100px 420px at 12% -8%,rgba(0,163,92,.13),trans
 .fm-app .sort-button:hover{color:var(--text)}
 .fm-app .sort-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
 .fm-app .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* Jogos e Resultados — centro de jogo */
+.match-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:20px 0}
+.match-kpis article{display:grid;gap:7px;padding:15px 16px;border:1px solid var(--glass-border);border-radius:13px;background:rgba(255,255,255,.025)}
+.match-kpis article span{font-size:9px;letter-spacing:1px;color:var(--muted);font-weight:700}
+.match-kpis article strong{font-size:26px;letter-spacing:-.7px}
+.match-kpis article small{font-size:10px;color:var(--muted)}
+.match-quality{display:grid;gap:5px;margin:12px 0;padding:13px 15px;border:1px solid rgba(234,179,8,.28);background:rgba(234,179,8,.06);border-radius:11px}
+.match-quality strong{font-size:11px;color:#eacb72}
+.match-quality span{font-size:10px;color:var(--muted);line-height:1.5}
+.match-filters{flex-wrap:wrap}.match-filters input{min-width:220px}.match-filters select{min-width:160px}
+.match-list{display:grid;gap:9px;margin:14px 0}
+.match-card{border:1px solid var(--glass-border);border-radius:13px;background:rgba(255,255,255,.022);overflow:hidden}
+.match-main{width:100%;display:grid;grid-template-columns:115px minmax(210px,1.3fr) minmax(160px,1fr) 32px 20px;align-items:center;gap:14px;text-align:left;border:0;background:transparent;color:var(--text);padding:14px}
+.match-main:hover{background:rgba(34,197,94,.045)}
+.match-date,.match-meta{display:grid;gap:4px}.match-date strong,.match-meta strong{font-size:10px;font-weight:650}.match-date small,.match-meta small{font-size:9px;color:var(--muted)}
+.match-teams{display:grid;grid-template-columns:minmax(0,1fr) 65px minmax(0,1fr);align-items:center;gap:8px}.match-teams span{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.match-teams span:last-child{text-align:right}
+.match-score{text-align:center;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}.match-score i{font-style:normal;color:var(--muted);font-size:12px;padding:0 2px}
+.match-result{display:grid;place-items:center;width:25px;height:25px;border-radius:50%;font-size:10px;font-weight:800;background:rgba(255,255,255,.07);color:var(--muted)}
+.match-result.win{background:rgba(34,197,94,.15);color:#4ade80}.match-result.draw{background:rgba(148,163,184,.15);color:#cbd5e1}.match-result.loss{background:rgba(248,113,113,.14);color:#fca5a5}
+.match-expand{color:var(--muted);font-size:18px;text-align:center}
+.match-details{padding:14px 16px 16px;border-top:1px solid var(--line);background:rgba(0,0,0,.12)}
+.match-detail-meta{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:10px}.match-detail-meta b{color:var(--text);font-weight:600}
+.match-details h4{font-size:11px;margin:17px 0 7px}.match-details .table-wrap{border:1px solid var(--line);border-radius:8px}.match-notes{font-size:11px;color:var(--muted);white-space:pre-wrap}
+@media(max-width:850px){.match-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.match-main{grid-template-columns:90px minmax(180px,1fr) 25px 16px}.match-meta{grid-column:2;grid-row:2}.match-result{grid-column:3;grid-row:1/3}.match-expand{grid-column:4;grid-row:1/3}}
+@media(max-width:560px){.match-main{grid-template-columns:1fr 24px 16px;gap:8px;padding:12px}.match-date{grid-column:1}.match-teams{grid-column:1;grid-row:2}.match-meta{grid-column:1;grid-row:3}.match-result{grid-column:2;grid-row:1/4}.match-expand{grid-column:3;grid-row:1/4}.match-teams span{font-size:10px}.match-score{font-size:15px}.match-kpis article strong{font-size:23px}}
