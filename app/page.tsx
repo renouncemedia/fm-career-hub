@@ -61,7 +61,7 @@ export default function Home(){
  const [session,setSession]=useState<any>(null),[career,setCareer]=useState<any>(null),[players,setPlayers]=useState<Player[]>([]);
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[statusUpdating,setStatusUpdating]=useState<string|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [email,setEmail]=useState(""),[password,setPassword]=useState(""),[signup,setSignup]=useState(false),[resetMode,setResetMode]=useState(false),[recovery,setRecovery]=useState(false),[newPassword,setNewPassword]=useState("");
- const [search,setSearch]=useState(""),[filter,setFilter]=useState("Plantel principal"),[promiseOnly,setPromiseOnly]=useState(false),[positionFilter,setPositionFilter]=useState("Todas"),[tagFilter,setTagFilter]=useState("Todas"),[minCa,setMinCa]=useState(""),[maxCa,setMaxCa]=useState(""),[minAge,setMinAge]=useState(""),[maxAge,setMaxAge]=useState(""),[tab,setTab]=useState("Plantel"),[theme,setTheme]=useState("dark"),[openGroup,setOpenGroup]=useState("");
+ const [search,setSearch]=useState(""),[filter,setFilter]=useState("Todos"),[promiseOnly,setPromiseOnly]=useState(false),[positionFilter,setPositionFilter]=useState("Todas"),[tagFilter,setTagFilter]=useState("Todas"),[minCa,setMinCa]=useState(""),[maxCa,setMaxCa]=useState(""),[minAge,setMinAge]=useState(""),[maxAge,setMaxAge]=useState(""),[tab,setTab]=useState("Plantel"),[theme,setTheme]=useState("dark"),[openGroup,setOpenGroup]=useState("");
  useEffect(()=>{document.documentElement.dataset.theme=theme;},[theme]);
  const [show,setShow]=useState(false),[editing,setEditing]=useState<Player|null>(null),[draft,setDraft]=useState<Draft>(empty);
  const file=useRef<HTMLInputElement>(null);
