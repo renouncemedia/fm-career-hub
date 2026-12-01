@@ -6,6 +6,7 @@ type Props = { db:any; career:any; session:any; onDone:()=>Promise<void> };
 type Preview = {
  save:FM24Save; fileName:string; existing:number; fresh:number; ambiguous:number;
  squad:number; loanedOut:number; otherClubs:number; noClub:number;
+ playerCandidates:Array<{id:number;pa:number;match:"existing"|"new"|"ambiguous"}>;
 };
 const normalise=(s:string)=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const clubKey=(value:string|null|undefined)=>{
@@ -74,12 +75,15 @@ export default function SaveImport({db,career,session,onDone}:Props){
    }
    const targetClub=String(career?.club_name||"Sporting CP");
    const squad=playersForSporting(save,targetClub);
-   let existing=0,fresh=0,ambiguous=0,loanedOut=0,otherClubs=0,noClub=0,filteredByPA=0;
+   let existing=0,fresh=0,ambiguous=0,loanedOut=0,otherClubs=0,noClub=0;
+   const playerCandidates:Array<{id:number;pa:number;match:"existing"|"new"|"ambiguous"}>=[];
    for(const p of squad){
     const candidates=byName.get(normalise(p.fullName||p.name))||[];
     const match=byFmId.get(p.id)||(candidates.length===1?candidates[0]:null);
-    if(match)existing++;
-    else if(candidates.length>1)ambiguous++;
+    const matchType=match?"existing":candidates.length>1?"ambiguous":"new";
+    playerCandidates.push({id:p.id,pa:Number(p.pa)||0,match:matchType});
+    if(matchType==="existing")existing++;
+    else if(matchType==="ambiguous")ambiguous++;
     else fresh++;
     if(sameClub(p.contractClub,targetClub)&&p.club&&!sameClub(p.club,targetClub))loanedOut++;
    }
@@ -87,7 +91,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
     if(sameClub(p.club,targetClub)||sameClub(p.contractClub,targetClub))continue;
     if(p.club||p.contractClub)otherClubs++;else noClub++;
    }
-   setPreview({save,fileName:file.name,existing,fresh,ambiguous,squad:squad.length,loanedOut,otherClubs,noClub});
+   setPreview({save,fileName:file.name,existing,fresh,ambiguous,squad:squad.length,loanedOut,otherClubs,noClub,playerCandidates});
    setMessage("Análise concluída. As duas importações podem agora ser executadas separadamente.");
   }catch(e:any){setError(e.message||"Não foi possível analisar o save.");}
   setBusy(false);
@@ -115,15 +119,6 @@ export default function SaveImport({db,career,session,onDone}:Props){
    const eligible=playersForSporting(preview.save,targetClub).filter(p=>(Number(p.pa)||0)>=min);
    const rows:any[]=[];
    let created=0,updated=0,skipped=0,ambiguous=0;
-   let seasonPayload:any=null;
-   if(preview.save.gameDate){
-    const date=new Date(preview.save.gameDate);
-    if(Number.isFinite(date.getTime())){
-     const year=date.getUTCFullYear(),month=date.getUTCMonth()+1;
-     const start=month>=7?year:year-1;
-     seasonPayload={label:String(start)+"/"+String(start+1).slice(-2),start_date:String(start)+"-07-01",end_date:String(start+1)+"-06-30",notes:"Criada automaticamente a partir da data do save FM24."};
-    }
-   }
    const seen=new Set<number>();
    for(let i=0;i<eligible.length;i++){
     const p=eligible[i];
@@ -173,7 +168,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
    if(!rows.length)throw new Error("Não existem jogadores para importar com o modo e os filtros selecionados. Confirma o limite de PA e o tipo de importação.");
    setMessage("A guardar os jogadores numa transação independente...");
    const result=await db.rpc("apply_fm24_save_import",{
-    p_career_id:career.id,p_season:seasonPayload,p_players:rows,
+    p_career_id:career.id,p_season:null,p_players:rows,
     p_job:{
      file_name:preview.fileName,records_total:rows.length,records_created:created,
      records_updated:updated,records_skipped:skipped,
@@ -219,6 +214,11 @@ export default function SaveImport({db,career,session,onDone}:Props){
   total:preview.save.players.length,squad:preview.squad,existing:preview.existing,fresh:preview.fresh,
   ambiguous:preview.ambiguous,loanedOut:preview.loanedOut,otherClubs:preview.otherClubs,noClub:preview.noClub
  }:null;
+ const playerPreview=preview?preview.playerCandidates.filter(p=>p.pa>=Math.max(0,Number(minPA)||0)).filter(p=>playerMode==="all"||(playerMode==="new"?p.match==="new":p.match==="existing")):[];
+ const previewNew=playerPreview.filter(p=>p.match==="new").length;
+ const previewExisting=playerPreview.filter(p=>p.match==="existing").length;
+ const previewAmbiguous=playerPreview.filter(p=>p.match==="ambiguous").length;
+ const previewSkipped=preview?preview.playerCandidates.length-playerPreview.length:0;
 
  return <section className="panel" style={{marginBottom:20}}>
   <div className="panel-heading"><div><p className="eyebrow">IMPORTAÇÃO AVANÇADA</p><h2>Save Football Manager 2024</h2></div><span className="status-tag">FM24 · 24.3</span></div>
@@ -263,8 +263,8 @@ export default function SaveImport({db,career,session,onDone}:Props){
      </label>}
     </div>
     <p className="module-description">O filtro de PA limita os jogadores incluídos nesta importação. O limite do CA Novo é independente. Nos jogadores novos são criados os campos base necessários; as opções acima controlam as atualizações dos perfis já existentes.</p>
-    <div className="stat-grid" style={{marginTop:12}}><article><span>JOGADORES APÓS FILTRO DE PA</span><strong>{playersForSporting(preview.save,String(career?.club_name||"Sporting CP")).filter(p=>(Number(p.pa)||0)>=(Math.max(0,Number(minPA)||0))).length}</strong></article><article><span>MODO SELECIONADO</span><strong>{playerMode==="all"?"Todos":playerMode==="new"?"Apenas novos":"Apenas existentes"}</strong></article></div>
-    <div className="panel-actions">{!confirmPlayers?<button className="primary-btn" disabled={busy} onClick={()=>setConfirmPlayers(true)}>Pré-visualizar e confirmar jogadores</button>:<>
+    <div className="stat-grid" style={{marginTop:12}}><article><span>A IMPORTAR NESTE MODO</span><strong>{playerPreview.length}</strong></article><article><span>NOVOS A CRIAR</span><strong>{previewNew}</strong></article><article><span>EXISTENTES A ATUALIZAR</span><strong>{previewExisting}</strong></article><article><span>AMBÍGUOS A IGNORAR</span><strong>{previewAmbiguous}</strong></article><article><span>EXCLUÍDOS PELO PA</span><strong>{previewSkipped}</strong></article></div>
+    <div className="panel-actions">{!confirmPlayers?<button className="primary-btn" disabled={busy||playerPreview.length===0} onClick={()=>setConfirmPlayers(true)}>Confirmar estes {playerPreview.length} jogadores</button>:<>
      <span className="module-description">Confirma a importação de jogadores com os filtros e campos selecionados. O histórico ficará inalterado.</span>
      <button className="primary-btn" disabled={busy} onClick={()=>void applyPlayers()}>Confirmar e importar jogadores</button>
      <button className="outline-btn" disabled={busy} onClick={()=>setConfirmPlayers(false)}>Cancelar</button>
@@ -288,7 +288,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
      <article><span>HISTÓRICO DE CLUBES</span><strong>{preview.save.history.playerClubHistory.length}</strong></article>
      <article><span>PERCURSO DO TREINADOR</span><strong>{preview.save.history.managerSpells.length}</strong></article>
     </div>
-    <div className="panel-actions">{!confirmHistory?<button className="primary-btn" disabled={busy} onClick={()=>setConfirmHistory(true)}>Pré-visualizar e confirmar histórico</button>:<>
+    <div className="panel-actions">{!confirmHistory?<button className="primary-btn" disabled={busy||!historySections.some(key=>key!=="clubs") } onClick={()=>setConfirmHistory(true)}>Rever seleção e confirmar histórico</button>:<>
      <span className="module-description">Confirma a importação dos restantes dados selecionados. Não serão criados nem atualizados perfis de jogadores.</span>
      <button className="primary-btn" disabled={busy} onClick={()=>void applyHistory()}>Confirmar e importar restantes dados</button>
      <button className="outline-btn" disabled={busy} onClick={()=>setConfirmHistory(false)}>Cancelar</button>
