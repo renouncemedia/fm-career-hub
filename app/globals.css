@@ -441,3 +441,45 @@ body{background:radial-gradient(1100px 420px at 12% -8%,rgba(0,163,92,.13),trans
 .fm-app .tactics-panel .depth-ok{font-size:10px;color:var(--accent);margin:5px 0}
 @media(max-width:900px){.fm-app .tactics-panel .tactic-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.fm-app .tactics-panel .pitch-stats{margin-left:0;width:100%}.fm-app .tactics-panel .depth-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.fm-app .tactics-panel .tactic-toolbar{grid-template-columns:1fr}.fm-app .tactics-panel .pitch-controls{gap:8px}.fm-app .tactics-panel .fm-pitch{min-height:1500px}.fm-app .tactics-panel .pitch-slot{width:clamp(96px,28%,128px)}.fm-app .tactics-panel .pitch-player{padding-left:27px}.fm-app .tactics-panel .pitch-player-avatar{width:17px;height:17px;left:5px;font-size:7px}.fm-app .tactics-panel .pitch-player b{font-size:9px}.fm-app .tactics-panel .pitch-player small,.fm-app .tactics-panel .pitch-player em{font-size:7px}}
+
+/* Career modules */
+.career-module{display:grid;gap:18px;margin-top:22px;min-width:0}
+.cm-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.cm-metric{min-width:0;border:1px solid var(--line);border-radius:11px;background:var(--panel);padding:16px;display:grid;gap:8px}
+.cm-metric span{font-size:9px;letter-spacing:1.35px;color:var(--muted);font-weight:800}
+.cm-metric strong{font-size:clamp(20px,2.4vw,29px);overflow-wrap:anywhere}
+.cm-metric small{color:var(--muted);font-size:10px}
+.cm-panel{min-width:0;overflow:hidden}
+.cm-panel .filters{flex-wrap:wrap}
+.cm-score{color:var(--lime);font-size:14px}
+.cm-chart{margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:10px;background:#0d1520}
+.cm-chart-label{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-bottom:8px}
+.cm-chart-label b{color:var(--text)}
+.cm-chart svg{width:100%;height:auto;overflow:visible}
+.cm-chart-axis{display:flex;justify-content:space-between;color:var(--muted);font-size:10px}
+.cm-ranking{padding:18px 0;border-top:1px solid var(--line)}
+.cm-ranking h3{font-size:14px;margin:0 0 12px}
+.cm-ranking ol{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 22px;counter-reset:rank}
+.cm-ranking li{counter-increment:rank;display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:11px}
+.cm-ranking li span:before{content:counter(rank) ". ";color:var(--cyan);font-weight:800;margin-right:5px}
+.cm-ranking li b{color:var(--lime)}
+.cm-timeline{display:grid;gap:0;margin-top:18px}
+.cm-timeline article{display:grid;grid-template-columns:120px minmax(0,1fr);gap:18px;position:relative;padding:0 0 20px}
+.cm-timeline article:before{content:"";position:absolute;left:126px;top:3px;bottom:-2px;border-left:1px solid var(--line)}
+.cm-timeline article:after{content:"";position:absolute;left:122px;top:4px;width:9px;height:9px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 4px #c8f16922}
+.cm-timeline time{font-size:11px;color:var(--muted);padding-top:2px}
+.cm-timeline article>div{padding-left:22px;display:grid;gap:4px}
+.cm-timeline small{font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--cyan);font-weight:800}
+.cm-timeline strong{font-size:13px}
+.cm-timeline p{font-size:11px;color:var(--muted);margin:0}
+.cm-dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.cm-dashboard-grid .panel{min-width:0}
+.cm-dashboard-numbers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:18px}
+.cm-dashboard-numbers .cm-metric{padding:12px}
+.cm-dashboard-numbers .cm-metric strong{font-size:20px}
+.cm-simple-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:11px}
+.cm-simple-row:last-child{border-bottom:0}
+.cm-simple-row span{color:var(--muted);white-space:nowrap}
+@media(max-width:900px){.cm-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.cm-dashboard-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.cm-metrics{gap:8px}.cm-metric{padding:12px}.cm-metric strong{font-size:20px}.cm-ranking ol{grid-template-columns:1fr}.cm-timeline article{grid-template-columns:85px minmax(0,1fr);gap:10px}.cm-timeline article:before{left:91px}.cm-timeline article:after{left:87px}.cm-timeline article>div{padding-left:16px}.cm-simple-row{align-items:flex-start;flex-direction:column;gap:4px}}
+\n.cm-match-detail{padding:10px 0;display:grid;gap:12px}.cm-match-detail>b{font-size:12px;color:var(--cyan)}\n
