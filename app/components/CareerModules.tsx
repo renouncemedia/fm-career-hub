@@ -42,8 +42,10 @@ export default function CareerModules({module,db,career,session,players}:Props){
  const smap=useMemo(()=>new Map<string,string>(data.seasons.map((x:any):[string,string]=>[String(x.id),String(x.label||x.name||"Época")])),[data.seasons]);
  const kmap=useMemo(()=>new Map<string,string>(data.competitions.map((x:any):[string,string]=>[String(x.id),String(x.name||"")])),[data.competitions]);
  const managedClubIds=useMemo(()=>new Set(data.spells.filter((s:any)=>s.is_managed_club&&s.club_id).map((s:any)=>String(s.club_id))),[data.spells]);
- const managedClubId=managedClubIds.values().next().value||null;
- const resultForClub=(m:any)=>{const managed=String(career?.club_name||"").trim().toLowerCase();const home=String(cmap.get(m.home_club_id)||m.home_team||"").trim().toLowerCase();const away=String(cmap.get(m.away_club_id)||m.away_team||"").trim().toLowerCase();const isHome=managedClubIds.size?managedClubIds.has(String(m.home_club_id)):!!managed&&home===managed;const isAway=managedClubIds.size?managedClubIds.has(String(m.away_club_id)):!!managed&&away===managed;if(!isHome&&!isAway)return null;if(m.home_score===null||m.away_score===null)return null;const gf=Number(isHome?m.home_score:m.away_score),ga=Number(isHome?m.away_score:m.home_score);if(!Number.isFinite(gf)||!Number.isFinite(ga))return null;return gf>ga?"V":gf===ga?"E":"D";};
+ const managedName=String(career?.club_name||"").trim().toLowerCase();
+ const isManagedHome=(m:any)=>managedClubIds.size?managedClubIds.has(String(m.home_club_id)):!!managedName&&String(cmap.get(m.home_club_id)||m.home_team||"").trim().toLowerCase()===managedName;
+ const isManagedAway=(m:any)=>managedClubIds.size?managedClubIds.has(String(m.away_club_id)):!!managedName&&String(cmap.get(m.away_club_id)||m.away_team||"").trim().toLowerCase()===managedName;
+ const resultForClub=(m:any)=>{const isHome=isManagedHome(m),isAway=isManagedAway(m);if(!isHome&&!isAway)return null;if(m.home_score===null||m.away_score===null)return null;const gf=Number(isHome?m.home_score:m.away_score),ga=Number(isHome?m.away_score:m.home_score);if(!Number.isFinite(gf)||!Number.isFinite(ga))return null;return gf>ga?"V":gf===ga?"E":"D";};
  const clubMatches=useMemo(()=>data.matches.filter((m:any)=>resultForClub(m)!==null).sort((a:any,b:any)=>String(b.played_at||"").localeCompare(String(a.played_at||""))),[data.matches,cmap,career?.club_name,managedClubIds]);
  const matches=useMemo(()=>clubMatches.filter((m:any)=>{const label=[m.opponent,m.home_team,m.away_team,cmap.get(m.home_club_id),cmap.get(m.away_club_id),kmap.get(m.competition_id),m.venue].filter(Boolean).join(" ").toLowerCase();const sc=season==="all"||m.season_id===season;const cp=competition==="all"||m.competition_id===competition;const q=label.includes(search.toLowerCase());const result=outcome==="all"||resultForClub(m)===outcome;return sc&&cp&&q&&result}).sort((a:any,b:any)=>String(b.played_at||"").localeCompare(String(a.played_at||""))),[clubMatches,season,competition,search,outcome,cmap,kmap]);
  const transfers=useMemo(()=>data.transfers.filter((t:any)=>{const p=pmap.get(t.player_id);const c=[cmap.get(t.from_club_id),cmap.get(t.to_club_id),p?.name,t.transfer_type].filter(Boolean).join(" ").toLowerCase();return c.includes(search.toLowerCase())&&(transferType==="all"||t.transfer_type===transferType)}).sort((a:any,b:any)=>String(b.transfer_date||"").localeCompare(String(a.transfer_date||""))),[data.transfers,pmap,cmap,search,transferType]);
@@ -61,8 +63,8 @@ export default function CareerModules({module,db,career,session,players}:Props){
  const visibleWins=matches.filter((m:any)=>resultForClub(m)==="V").length;
  const visibleDraws=matches.filter((m:any)=>resultForClub(m)==="E").length;
  const visibleLosses=matches.filter((m:any)=>resultForClub(m)==="D").length;
- const goalsFor=clubMatches.reduce((sum:number,m:any)=>sum+Number(managedClubIds.has(String(m.home_club_id))?m.home_score:m.away_score),0);
- const goalsAgainst=clubMatches.reduce((sum:number,m:any)=>sum+Number(managedClubIds.has(String(m.home_club_id))?m.away_score:m.home_score),0);
+ const goalsFor=clubMatches.reduce((sum:number,m:any)=>sum+Number(isManagedHome(m)?m.home_score:m.away_score),0);
+ const goalsAgainst=clubMatches.reduce((sum:number,m:any)=>sum+Number(isManagedHome(m)?m.away_score:m.home_score),0);
  const winRate=clubMatches.length?Math.round(wins/clubMatches.length*100):0;
  const timeline=useMemo(()=>[
   ...data.seasons.map((x:any)=>({date:x.start_date||x.created_at,type:"Época",name:x.label||"Época",detail:x.is_current?"Época atual":""})),
@@ -71,7 +73,7 @@ export default function CareerModules({module,db,career,session,players}:Props){
   ...data.transfers.map((x:any)=>({date:x.transfer_date,type:"Transferência",name:pmap.get(x.player_id)?.name||"Jogador",detail:x.transfer_type||"Movimento"})),
   ...data.matches.map((x:any)=>({date:x.played_at,type:"Jogo",name:`${x.home_score??"—"} – ${x.away_score??"—"}`,detail:kmap.get(x.competition_id)||"Resultado registado"}))
  ].filter(x=>x.date).sort((a:any,b:any)=>String(b.date).localeCompare(String(a.date))),[data,cmap,pmap,kmap]);
- const seasonSummary=useMemo(()=>data.seasons.map((s:any)=>{const games=clubMatches.filter((m:any)=>m.season_id===s.id);let w=0,d=0,l=0,gf=0,ga=0;games.forEach((m:any)=>{const home=managedClubIds.has(String(m.home_club_id));gf+=n(home?m.home_score:m.away_score);ga+=n(home?m.away_score:m.home_score);const result=resultForClub(m);if(result==="V")w++;else if(result==="E")d++;else if(result==="D")l++;});return {id:s.id,label:s.label||"Época",games:games.length,w,d,l,gf,ga};}).sort((a:any,b:any)=>String(b.label).localeCompare(String(a.label))),[data.seasons,clubMatches,managedClubIds]);
+ const seasonSummary=useMemo(()=>data.seasons.map((s:any)=>{const games=clubMatches.filter((m:any)=>m.season_id===s.id);let w=0,d=0,l=0,gf=0,ga=0;games.forEach((m:any)=>{const home=isManagedHome(m);gf+=n(home?m.home_score:m.away_score);ga+=n(home?m.away_score:m.home_score);const result=resultForClub(m);if(result==="V")w++;else if(result==="E")d++;else if(result==="D")l++;});return {id:s.id,label:s.label||"Época",games:games.length,w,d,l,gf,ga};}).sort((a:any,b:any)=>String(b.label).localeCompare(String(a.label))),[data.seasons,clubMatches,managedClubIds]);
  if(busy)return <Panel><div className="empty">A carregar {title(module).toLowerCase()}...</div></Panel>;
  if(error)return <Panel><p className="alert error">{error}</p><Empty>Não foi possível carregar os dados deste módulo.</Empty></Panel>;
  return <div className="career-module">
