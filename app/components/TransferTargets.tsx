@@ -108,12 +108,13 @@ function percentLabel(value: number | null | undefined) {
   return value === null || value === undefined ? "—" : `${numberLabel(value)}%`;
 }
 
-export default function TransferTargets({ db, career, session }: { db: any; career: any; session: any }) {
+export default function TransferTargets({ db, career, session, onAddToSquad }: { db: any; career: any; session: any; onAddToSquad: (target: Target) => Promise<void> }) {
   const [targets, setTargets] = useState<Target[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [promotingId, setPromotingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Todos");
   const [pending, setPending] = useState<{ fileName: string; rows: ImportedTarget[] } | null>(null);
@@ -225,7 +226,7 @@ export default function TransferTargets({ db, career, session }: { db: any; care
       setPending(null);
       setNotice(log.error
         ? `Importação concluída: ${created} novos alvos e ${updated} actualizados. O histórico desta importação não foi registado.`
-        : `Importação concluída: ${created} novos alvos e ${updated} actualizados. O plantel não foi alterado.`);
+        : `Importação concluída: ${created} novos alvos e ${updated} actualizados. Podes agora adicionar individualmente os alvos ao Plantel.`);
       await loadTargets();
     } catch (reason: any) {
       setError(reason?.message || "Não foi possível guardar os alvos importados.");
@@ -236,6 +237,16 @@ export default function TransferTargets({ db, career, session }: { db: any; care
     const result = await db.from("transfer_targets").update({ status, updated_at: new Date().toISOString() }).eq("id", target.id).eq("owner_id", session.user.id);
     if (result.error) setError("Não foi possível atualizar o estado: " + result.error.message);
     else setTargets(current => current.map(item => item.id === target.id ? { ...item, status } : item));
+  }
+
+  async function addToSquad(target: Target) {
+    setPromotingId(target.id); setError(""); setNotice("");
+    try {
+      await onAddToSquad(target);
+      setNotice(target.name + " foi enviado para o Plantel com o estado «Contratar».");
+    } catch (reason: any) {
+      setError(reason?.message || "Não foi possível adicionar o jogador ao Plantel.");
+    } finally { setPromotingId(null); }
   }
 
   async function removeTarget(target: Target) {
@@ -270,13 +281,14 @@ export default function TransferTargets({ db, career, session }: { db: any; care
         <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option>Todos</option>{STATUSES.map(status => <option key={status}>{status}</option>)}</select>
       </div>
       {loading ? <div className="empty">A carregar alvos de transferência...</div> : filtered.length === 0 ? <div className="empty">Ainda não tens alvos. Importa a shortlist CSV do Genie Scout para começar.</div> :
-        <div className="table-wrap"><table><thead><tr><th>JOGADOR</th><th>POSIÇÃO</th><th>IDADE</th><th>CLUBE</th><th>VALOR</th><th>VALOR VENDA</th><th>SALÁRIO</th><th>CANSAÇO</th><th>CONDIÇÃO</th><th>CONTENTAMENTO</th><th>INTL.</th><th>GOLS INTL.</th><th>MELHOR CLASSIFICAÇÃO</th><th>POTENCIAL</th><th>ESTADO</th><th></th></tr></thead><tbody>
+        <div className="table-wrap"><table><thead><tr><th>JOGADOR</th><th>POSIÇÃO</th><th>IDADE</th><th>CLUBE</th><th>VALOR</th><th>VALOR VENDA</th><th>SALÁRIO</th><th>CANSAÇO</th><th>CONDIÇÃO</th><th>CONTENTAMENTO</th><th>INTL.</th><th>GOLS INTL.</th><th>MELHOR CLASSIFICAÇÃO</th><th>POTENCIAL</th><th>ESTADO</th><th>PLANTEL</th><th></th></tr></thead><tbody>
           {filtered.map(target => <tr key={target.id}>
             <td><div className="player-cell"><span className="avatar">{target.name.split(/\s+/).map(part => part[0]).slice(0, 2).join("").toUpperCase()}</span><div><strong>{target.name}</strong><small>{target.nationality || "—"}{target.club_name ? " · " + target.club_name : ""}</small></div></div></td>
             <td>{target.position || "—"}</td><td>{target.age ?? "—"}</td><td>{target.club_name || "—"}</td>
             <td>{numberLabel(target.market_value)}</td><td>{numberLabel(target.asking_price)}</td><td>{numberLabel(target.salary)}</td><td>{numberLabel(target.fatigue)}</td><td>{percentLabel(target.condition_percent)}</td><td>{numberLabel(target.happiness)}</td><td>{numberLabel(target.international_caps)}</td><td>{numberLabel(target.international_goals)}</td>
             <td>{target.best_rating || "—"}</td><td>{target.best_potential_rating || "—"}</td>
             <td><select className="status-select" value={target.status} onChange={event => void updateStatus(target, event.target.value)}>{STATUSES.map(status => <option key={status}>{status}</option>)}</select></td>
+            <td><button type="button" className="outline-btn" disabled={promotingId === target.id} onClick={() => void addToSquad(target)}>{promotingId === target.id ? "A adicionar..." : "Adicionar ao Plantel"}</button></td>
             <td><button type="button" className="row-btn" onClick={() => void removeTarget(target)}>×</button></td>
           </tr>)}
         </tbody></table></div>}
