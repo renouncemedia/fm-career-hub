@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 
 type Target = {
   id: string;
@@ -25,7 +25,8 @@ type Target = {
   updated_at: string;
 };
 
-type ImportedTarget = Omit<Target, "id" | "status" | "notes" | "updated_at"> & {\n  source_format: string;
+type ImportedTarget = Omit<Target, "id" | "status" | "notes" | "updated_at"> & {
+  source_format: string;
   source_data: Record<string, string>;
 };
 
@@ -130,7 +131,7 @@ export default function TransferTargets({ db, career, session }: { db: any; care
     [target.name, target.nationality, target.position, target.club_name].join(" ").toLowerCase().includes(search.toLowerCase())
   ), [targets, statusFilter, search]);
 
-  async function readFile(event: React.ChangeEvent<HTMLInputElement>) {
+  async function readFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
