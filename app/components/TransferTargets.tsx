@@ -115,6 +115,8 @@ export default function TransferTargets({ db, career, session, onAddToSquad }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [promotingId, setPromotingId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Todos");
   const [pending, setPending] = useState<{ fileName: string; rows: ImportedTarget[] } | null>(null);
@@ -256,6 +258,57 @@ export default function TransferTargets({ db, career, session, onAddToSquad }: {
     else setTargets(current => current.filter(item => item.id !== target.id));
   }
 
+  function toggleSelected(id: string) {
+    setSelectedIds(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
+  }
+
+  function toggleAllVisible(checked: boolean) {
+    const visibleIds = filtered.map(target => target.id);
+    setSelectedIds(current => checked ? Array.from(new Set([...current, ...visibleIds])) : current.filter(id => !visibleIds.includes(id)));
+  }
+
+  async function deleteSelected() {
+    const ids = filtered.filter(target => selectedIds.includes(target.id)).map(target => target.id);
+    if (!ids.length || !window.confirm(`Apagar ${ids.length} alvos seleccionados? Esta acção não pode ser anulada.`)) return;
+    setBulkBusy(true); setError(""); setNotice("");
+    const result = await db.from("transfer_targets").delete().in("id", ids).eq("owner_id", session.user.id).eq("career_id", career.id);
+    if (result.error) setError("Não foi possível apagar os alvos seleccionados: " + result.error.message);
+    else {
+      setTargets(current => current.filter(target => !ids.includes(target.id)));
+      setSelectedIds(current => current.filter(id => !ids.includes(id)));
+      setNotice(`${ids.length} alvos apagados.`);
+    }
+    setBulkBusy(false);
+  }
+
+  async function addSelectedToSquad() {
+    const chosen = filtered.filter(target => selectedIds.includes(target.id));
+    if (!chosen.length) return;
+    setBulkBusy(true); setError(""); setNotice("");
+    const failed: string[] = [];
+    for (const target of chosen) {
+      try { await onAddToSquad(target); } catch { failed.push(target.name); }
+    }
+    setBulkBusy(false);
+    setSelectedIds(current => current.filter(id => !chosen.some(target => target.id === id)));
+    setNotice(failed.length ? `${chosen.length - failed.length} jogadores adicionados ao Plantel. Falharam: ${failed.join(", ")}.` : `${chosen.length} jogadores adicionados ao Plantel com o estado «Contratar».`);
+    if (failed.length) setError("Alguns jogadores não foram adicionados. Podes tentar novamente individualmente.");
+  }
+
+  async function updateSelectedStatus(status: string) {
+    const ids = filtered.filter(target => selectedIds.includes(target.id)).map(target => target.id);
+    if (!ids.length) return;
+    setBulkBusy(true); setError(""); setNotice("");
+    const result = await db.from("transfer_targets").update({ status, updated_at: new Date().toISOString() }).in("id", ids).eq("owner_id", session.user.id).eq("career_id", career.id);
+    if (result.error) setError("Não foi possível alterar os estados: " + result.error.message);
+    else {
+      setTargets(current => current.map(target => ids.includes(target.id) ? { ...target, status } : target));
+      setNotice(`Estado «${status}» aplicado a ${ids.length} alvos.`);
+    }
+    setBulkBusy(false);
+  }
+
+  const visibleSelectedCount = filtered.filter(target => selectedIds.includes(target.id)).length;
   const previewExisting = pending ? pending.rows.filter(row => matchTarget(row, targets)).length : 0;
   const activeCount = targets.filter(target => !["Contratado", "Descartado"].includes(target.status)).length;
   const priorityCount = targets.filter(target => target.status === "Prioritário" || target.status === "Em negociação").length;
@@ -280,9 +333,24 @@ export default function TransferTargets({ db, career, session, onAddToSquad }: {
         <input placeholder="Pesquisar alvo, clube ou posição..." value={search} onChange={event => setSearch(event.target.value)}/>
         <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option>Todos</option>{STATUSES.map(status => <option key={status}>{status}</option>)}</select>
       </div>
+      {filtered.length > 0 && <div className="panel-actions" style={{ justifyContent: "space-between", flexWrap: "wrap", margin: "12px 0" }}>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          <input type="checkbox" checked={filtered.length > 0 && visibleSelectedCount === filtered.length} onChange={event => toggleAllVisible(event.target.checked)} />
+          Seleccionar todos os visíveis
+        </label>
+        <span className="module-description">{visibleSelectedCount} seleccionados</span>
+        {visibleSelectedCount > 0 && <>
+          <select aria-label="Alterar estado dos seleccionados" defaultValue="" disabled={bulkBusy} onChange={event => { if (event.target.value) void updateSelectedStatus(event.target.value); event.target.value = ""; }}>
+            <option value="">Alterar estado...</option>{STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
+          </select>
+          <button type="button" className="outline-btn" disabled={bulkBusy} onClick={() => void addSelectedToSquad()}>{bulkBusy ? "A processar..." : "Adicionar seleccionados ao Plantel"}</button>
+          <button type="button" className="row-btn" disabled={bulkBusy} onClick={() => void deleteSelected()}>Apagar seleccionados</button>
+        </>}
+      </div>}
       {loading ? <div className="empty">A carregar alvos de transferência...</div> : filtered.length === 0 ? <div className="empty">Ainda não tens alvos. Importa a shortlist CSV do Genie Scout para começar.</div> :
-        <div className="table-wrap"><table><thead><tr><th>JOGADOR</th><th>POSIÇÃO</th><th>IDADE</th><th>CLUBE</th><th>VALOR</th><th>VALOR VENDA</th><th>SALÁRIO</th><th>CANSAÇO</th><th>CONDIÇÃO</th><th>CONTENTAMENTO</th><th>INTL.</th><th>GOLS INTL.</th><th>MELHOR CLASSIFICAÇÃO</th><th>POTENCIAL</th><th>ESTADO</th><th>PLANTEL</th><th></th></tr></thead><tbody>
+        <div className="table-wrap"><table><thead><tr><th>SELECÇÃO</th><th>JOGADOR</th><th>POSIÇÃO</th><th>IDADE</th><th>CLUBE</th><th>VALOR</th><th>VALOR VENDA</th><th>SALÁRIO</th><th>CANSAÇO</th><th>CONDIÇÃO</th><th>CONTENTAMENTO</th><th>INTL.</th><th>GOLS INTL.</th><th>MELHOR CLASSIFICAÇÃO</th><th>POTENCIAL</th><th>ESTADO</th><th>PLANTEL</th><th></th></tr></thead><tbody>
           {filtered.map(target => <tr key={target.id}>
+            <td><input type="checkbox" aria-label={`Seleccionar ${target.name}`} checked={selectedIds.includes(target.id)} onChange={() => toggleSelected(target.id)} /></td>
             <td><div className="player-cell"><span className="avatar">{target.name.split(/\s+/).map(part => part[0]).slice(0, 2).join("").toUpperCase()}</span><div><strong>{target.name}</strong><small>{target.nationality || "—"}{target.club_name ? " · " + target.club_name : ""}</small></div></div></td>
             <td>{target.position || "—"}</td><td>{target.age ?? "—"}</td><td>{target.club_name || "—"}</td>
             <td>{numberLabel(target.market_value)}</td><td>{numberLabel(target.asking_price)}</td><td>{numberLabel(target.salary)}</td><td>{numberLabel(target.fatigue)}</td><td>{percentLabel(target.condition_percent)}</td><td>{numberLabel(target.happiness)}</td><td>{numberLabel(target.international_caps)}</td><td>{numberLabel(target.international_goals)}</td>
