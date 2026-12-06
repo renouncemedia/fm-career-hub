@@ -115,6 +115,7 @@ export default function TransferTargets({ db, career, session, onAddToSquad }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [promotingId, setPromotingId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Todos");
   const [pending, setPending] = useState<{ fileName: string; rows: ImportedTarget[] } | null>(null);
@@ -249,11 +250,28 @@ export default function TransferTargets({ db, career, session, onAddToSquad }: {
     } finally { setPromotingId(null); }
   }
 
+  function toggleVisibleTargets() {
+    const ids = filtered.map(target => target.id);
+    const allSelected = ids.length > 0 && ids.every(id => selectedIds.includes(id));
+    setSelectedIds(current => allSelected ? current.filter(id => !ids.includes(id)) : [...new Set([...current, ...ids])]);
+  }
+
+  async function removeSelectedTargets() {
+    if (!selectedIds.length || !window.confirm(`Retirar ${selectedIds.length} alvo(s) da lista de transferências?`)) return;
+    setSaving(true); setError("");
+    const result = await db.from("transfer_targets").delete().in("id", selectedIds).eq("owner_id", session.user.id).eq("career_id", career.id);
+    setSaving(false);
+    if (result.error) { setError("Não foi possível retirar os alvos: " + result.error.message); return; }
+    const count = selectedIds.length;
+    setTargets(current => current.filter(item => !selectedIds.includes(item.id)));
+    setSelectedIds([]); setNotice(`${count} alvo(s) retirado(s) da lista.`);
+  }
+
   async function removeTarget(target: Target) {
     if (!window.confirm(`Retirar ${target.name} dos alvos de transferência?`)) return;
     const result = await db.from("transfer_targets").delete().eq("id", target.id).eq("owner_id", session.user.id);
     if (result.error) setError("Não foi possível retirar o alvo: " + result.error.message);
-    else setTargets(current => current.filter(item => item.id !== target.id));
+    else { setTargets(current => current.filter(item => item.id !== target.id)); setSelectedIds(current => current.filter(id => id !== target.id)); }
   }
 
   const previewExisting = pending ? pending.rows.filter(row => matchTarget(row, targets)).length : 0;
@@ -280,8 +298,9 @@ export default function TransferTargets({ db, career, session, onAddToSquad }: {
         <input placeholder="Pesquisar alvo, clube ou posição..." value={search} onChange={event => setSearch(event.target.value)}/>
         <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option>Todos</option>{STATUSES.map(status => <option key={status}>{status}</option>)}</select>
       </div>
+      <div className="bulk-actions"><label className="bulk-select"><input type="checkbox" checked={filtered.length > 0 && filtered.every(target => selectedIds.includes(target.id))} onChange={toggleVisibleTargets}/> Selecionar alvos visíveis ({filtered.length})</label><span>{selectedIds.length} selecionado(s)</span><button type="button" className="outline-btn" disabled={!selectedIds.length || saving} onClick={() => void removeSelectedTargets()}>{saving ? "A retirar..." : `Apagar selecionados (${selectedIds.length})`}</button><button type="button" className="text-btn" disabled={!selectedIds.length} onClick={() => setSelectedIds([])}>Limpar seleção</button></div>
       {loading ? <div className="empty">A carregar alvos de transferência...</div> : filtered.length === 0 ? <div className="empty">Ainda não tens alvos. Importa a shortlist CSV do Genie Scout para começar.</div> :
-        <div className="table-wrap"><table><thead><tr><th>JOGADOR</th><th>POSIÇÃO</th><th>IDADE</th><th>CLUBE</th><th>VALOR</th><th>VALOR VENDA</th><th>SALÁRIO</th><th>CANSAÇO</th><th>CONDIÇÃO</th><th>CONTENTAMENTO</th><th>INTL.</th><th>GOLS INTL.</th><th>MELHOR CLASSIFICAÇÃO</th><th>POTENCIAL</th><th>ESTADO</th><th>PLANTEL</th><th></th></tr></thead><tbody>
+        <div className="table-wrap"><table><thead><tr><th>JOGADOR</th><th>POSIÇÃO</th><th>IDADE</th><th>CLUBE</th><th>VALOR</th><th>VALOR VENDA</th><th>SALÁRIO</th><th>CANSAÇO</th><th>CONDIÇÃO</th><th>CONTENTAMENTO</th><th>INTL.</th><th>GOLS INTL.</th><th>MELHOR CLASSIFICAÇÃO</th><th>POTENCIAL</th><th>ESTADO</th><th>PLANTEL</th><th></th><th><input type="checkbox" aria-label="Selecionar todos os alvos visíveis" checked={filtered.length > 0 && filtered.every(target => selectedIds.includes(target.id))} onChange={toggleVisibleTargets}/></th></tr></thead><tbody>
           {filtered.map(target => <tr key={target.id}>
             <td><div className="player-cell"><span className="avatar">{target.name.split(/\s+/).map(part => part[0]).slice(0, 2).join("").toUpperCase()}</span><div><strong>{target.name}</strong><small>{target.nationality || "—"}{target.club_name ? " · " + target.club_name : ""}</small></div></div></td>
             <td>{target.position || "—"}</td><td>{target.age ?? "—"}</td><td>{target.club_name || "—"}</td>
@@ -289,7 +308,7 @@ export default function TransferTargets({ db, career, session, onAddToSquad }: {
             <td>{target.best_rating || "—"}</td><td>{target.best_potential_rating || "—"}</td>
             <td><select className="status-select" value={target.status} onChange={event => void updateStatus(target, event.target.value)}>{STATUSES.map(status => <option key={status}>{status}</option>)}</select></td>
             <td><button type="button" className="outline-btn" disabled={promotingId === target.id} onClick={() => void addToSquad(target)}>{promotingId === target.id ? "A adicionar..." : "Adicionar ao Plantel"}</button></td>
-            <td><button type="button" className="row-btn" onClick={() => void removeTarget(target)}>×</button></td>
+            <td><button type="button" className="row-btn" onClick={() => void removeTarget(target)}>×</button></td><td><input type="checkbox" aria-label={"Selecionar " + target.name} checked={selectedIds.includes(target.id)} onChange={() => setSelectedIds(current => current.includes(target.id) ? current.filter(id => id !== target.id) : [...current, target.id])}/></td>
           </tr>)}
         </tbody></table></div>}
       <div className="table-foot"><span>{filtered.length} de {targets.length} alvos</span><span>Dados independentes do plantel</span></div>
