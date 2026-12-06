@@ -25,7 +25,7 @@ type Target = {
   updated_at: string;
 };
 
-type ImportedTarget = Omit<Target, "id" | "status" | "notes" | "updated_at"> & {
+type ImportedTarget = Omit<Target, "id" | "status" | "notes" | "updated_at"> & {\n  source_format: string;
   source_data: Record<string, string>;
 };
 
