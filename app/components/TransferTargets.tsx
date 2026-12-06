@@ -104,6 +104,10 @@ function numberLabel(value: number | null | undefined) {
   return value === null || value === undefined ? "—" : new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 0 }).format(value);
 }
 
+function percentLabel(value: number | null | undefined) {
+  return value === null || value === undefined ? "—" : `${numberLabel(value)}%`;
+}
+
 export default function TransferTargets({ db, career, session }: { db: any; career: any; session: any }) {
   const [targets, setTargets] = useState<Target[]>([]);
   const [loading, setLoading] = useState(true);
@@ -205,8 +209,23 @@ export default function TransferTargets({ db, career, session }: { db: any; care
           created++;
         }
       }
+      const log = await db.from("import_jobs").insert({
+        owner_id: session.user.id,
+        career_id: career.id,
+        source_format: "genie-scout-csv",
+        file_name: pending.fileName,
+        status: "completed",
+        records_total: pending.rows.length,
+        records_created: created,
+        records_updated: updated,
+        records_skipped: pending.rows.length - created - updated,
+        report: { source: "Genie Scout", created, updated },
+        completed_at: new Date().toISOString()
+      });
       setPending(null);
-      setNotice(`Importação concluída: ${created} novos alvos e ${updated} alvos atualizados. O plantel não foi alterado.`);
+      setNotice(log.error
+        ? `Importação concluída: ${created} novos alvos e ${updated} actualizados. O histórico desta importação não foi registado.`
+        : `Importação concluída: ${created} novos alvos e ${updated} actualizados. O plantel não foi alterado.`);
       await loadTargets();
     } catch (reason: any) {
       setError(reason?.message || "Não foi possível guardar os alvos importados.");
@@ -251,11 +270,11 @@ export default function TransferTargets({ db, career, session }: { db: any; care
         <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option>Todos</option>{STATUSES.map(status => <option key={status}>{status}</option>)}</select>
       </div>
       {loading ? <div className="empty">A carregar alvos de transferência...</div> : filtered.length === 0 ? <div className="empty">Ainda não tens alvos. Importa a shortlist CSV do Genie Scout para começar.</div> :
-        <div className="table-wrap"><table><thead><tr><th>JOGADOR</th><th>POSIÇÃO</th><th>IDADE</th><th>CLUBE</th><th>VALOR</th><th>VALOR VENDA</th><th>SALÁRIO</th><th>MELHOR CLASSIFICAÇÃO</th><th>POTENCIAL</th><th>ESTADO</th><th></th></tr></thead><tbody>
+        <div className="table-wrap"><table><thead><tr><th>JOGADOR</th><th>POSIÇÃO</th><th>IDADE</th><th>CLUBE</th><th>VALOR</th><th>VALOR VENDA</th><th>SALÁRIO</th><th>CANSAÇO</th><th>CONDIÇÃO</th><th>CONTENTAMENTO</th><th>INTL.</th><th>GOLS INTL.</th><th>MELHOR CLASSIFICAÇÃO</th><th>POTENCIAL</th><th>ESTADO</th><th></th></tr></thead><tbody>
           {filtered.map(target => <tr key={target.id}>
             <td><div className="player-cell"><span className="avatar">{target.name.split(/\s+/).map(part => part[0]).slice(0, 2).join("").toUpperCase()}</span><div><strong>{target.name}</strong><small>{target.nationality || "—"}{target.club_name ? " · " + target.club_name : ""}</small></div></div></td>
             <td>{target.position || "—"}</td><td>{target.age ?? "—"}</td><td>{target.club_name || "—"}</td>
-            <td>{numberLabel(target.market_value)}</td><td>{numberLabel(target.asking_price)}</td><td>{numberLabel(target.salary)}</td>
+            <td>{numberLabel(target.market_value)}</td><td>{numberLabel(target.asking_price)}</td><td>{numberLabel(target.salary)}</td><td>{numberLabel(target.fatigue)}</td><td>{percentLabel(target.condition_percent)}</td><td>{numberLabel(target.happiness)}</td><td>{numberLabel(target.international_caps)}</td><td>{numberLabel(target.international_goals)}</td>
             <td>{target.best_rating || "—"}</td><td>{target.best_potential_rating || "—"}</td>
             <td><select className="status-select" value={target.status} onChange={event => void updateStatus(target, event.target.value)}>{STATUSES.map(status => <option key={status}>{status}</option>)}</select></td>
             <td><button type="button" className="row-btn" onClick={() => void removeTarget(target)}>×</button></td>
