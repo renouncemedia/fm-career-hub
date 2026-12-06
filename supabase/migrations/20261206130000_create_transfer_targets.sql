@@ -36,7 +36,21 @@ alter table public.transfer_targets enable row level security;
 drop policy if exists transfer_targets_owner_all on public.transfer_targets;
 create policy transfer_targets_owner_all on public.transfer_targets
   for all to authenticated
-  using ((select auth.uid()) = owner_id)
-  with check ((select auth.uid()) = owner_id);
+  using (
+    owner_id = (select auth.uid())
+    and exists (
+      select 1 from public.careers c
+      where c.id = transfer_targets.career_id
+        and c.owner_id = (select auth.uid())
+    )
+  )
+  with check (
+    owner_id = (select auth.uid())
+    and exists (
+      select 1 from public.careers c
+      where c.id = transfer_targets.career_id
+        and c.owner_id = (select auth.uid())
+    )
+  );
 
 grant select, insert, update, delete on public.transfer_targets to authenticated;
