@@ -29,6 +29,11 @@ type ImportedTarget = Omit<Target, "id" | "status" | "notes" | "updated_at"> & {
   source_format: string;
   source_data: Record<string, string>;
 };
+type FutureTransfer = {
+  id:string; player_name:string; from_club:string|null; to_club:string;
+  transfer_date:string; transfer_type:"transfer"|"loan"; fee:number|null;
+  loan_wage:number|null; status:string; completed_on:string|null;
+};
 
 const STATUSES = ["A observar", "Prioritário", "Em negociação", "Contratado", "Descartado"];
 
@@ -110,6 +115,7 @@ function percentLabel(value: number | null | undefined) {
 
 export default function TransferTargets({ db, career, session, onAddToSquad }: { db: any; career: any; session: any; onAddToSquad: (target: Target) => Promise<void> }) {
   const [targets, setTargets] = useState<Target[]>([]);
+  const [futureTransfers, setFutureTransfers] = useState<FutureTransfer[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -123,9 +129,14 @@ export default function TransferTargets({ db, career, session, onAddToSquad }: {
   async function loadTargets() {
     if (!db || !career?.id || !session?.user?.id) return;
     setLoading(true);
-    const result = await db.from("transfer_targets").select("*").eq("career_id", career.id).eq("owner_id", session.user.id).order("updated_at", { ascending: false });
+    const [result, futureResult] = await Promise.all([
+      db.from("transfer_targets").select("*").eq("career_id", career.id).eq("owner_id", session.user.id).order("updated_at", { ascending: false }),
+      db.from("career_future_transfers").select("*").eq("career_id", career.id).eq("owner_id", session.user.id).order("transfer_date", { ascending: true })
+    ]);
     if (result.error) setError("Não foi possível carregar os alvos: " + result.error.message);
     else setTargets(result.data || []);
+    if (futureResult.error) setError("Não foi possível carregar as transferências futuras: " + futureResult.error.message);
+    else setFutureTransfers(futureResult.data || []);
     setLoading(false);
   }
 
@@ -293,6 +304,24 @@ export default function TransferTargets({ db, career, session, onAddToSquad }: {
           </tr>)}
         </tbody></table></div>}
       <div className="table-foot"><span>{filtered.length} de {targets.length} alvos</span><span>Dados independentes do plantel</span></div>
+    </div>
+    <div className="panel cm-panel">
+      <div className="panel-heading">
+        <div><p className="eyebrow">MERCADO · SAVE FM24</p><h2>Transferências a caminho</h2><p className="module-description">Movimentos acordados detetados no save, sem antecipar a entrada do jogador no Plantel.</p></div>
+        <span className="status-tag">{futureTransfers.length} registos</span>
+      </div>
+      {futureTransfers.length===0 ? <div className="empty">Ainda não foram detetadas transferências futuras. Importa um save FM24 para preencher esta secção.</div> :
+        <div className="table-wrap"><table><thead><tr><th>JOGADOR</th><th>ORIGEM</th><th>DESTINO</th><th>DATA</th><th>TIPO</th><th>VALOR</th><th>ESTADO</th></tr></thead><tbody>
+          {futureTransfers.map(transfer=><tr key={transfer.id}>
+            <td><strong>{transfer.player_name}</strong></td>
+            <td>{transfer.from_club||"—"}</td><td>{transfer.to_club}</td>
+            <td>{new Date(transfer.transfer_date+"T00:00:00").toLocaleDateString("pt-PT")}</td>
+            <td>{transfer.transfer_type==="loan"?"Empréstimo":"Definitiva"}</td>
+            <td>{transfer.transfer_type==="loan"?(transfer.loan_wage===null?"—":"£"+numberLabel(transfer.loan_wage)):(transfer.fee===null?"Gratuita":"£"+numberLabel(transfer.fee))}</td>
+            <td><span className="status-tag">{transfer.status}</span></td>
+          </tr>)}
+        </tbody></table></div>}
+      <div className="table-foot"><span>{futureTransfers.length} movimentos registados</span><span>As transferências concretizadas são mantidas no histórico</span></div>
     </div>
     {pending && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !saving) setPending(null); }}>
       <div className="player-modal">
