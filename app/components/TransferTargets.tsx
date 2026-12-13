@@ -317,7 +317,7 @@ export default function TransferTargets({ db, career, session, onAddToSquad }: {
             <td>{transfer.from_club||"—"}</td><td>{transfer.to_club}</td>
             <td>{new Date(transfer.transfer_date+"T00:00:00").toLocaleDateString("pt-PT")}</td>
             <td>{transfer.transfer_type==="loan"?"Empréstimo":"Definitiva"}</td>
-            <td>{transfer.transfer_type==="loan"?(transfer.loan_wage===null?"—":"£"+numberLabel(transfer.loan_wage)):(transfer.fee===null?"Gratuita":"£"+numberLabel(transfer.fee))}</td>
+            <td>{transfer.transfer_type==="loan"?(transfer.loan_wage===null?"—":"£"+numberLabel(transfer.loan_wage)):(transfer.fee===null||transfer.fee===0?"Gratuita":"£"+numberLabel(transfer.fee))}</td>
             <td><span className="status-tag">{transfer.status}</span></td>
           </tr>)}
         </tbody></table></div>}
