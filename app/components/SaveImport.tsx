@@ -162,7 +162,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
    const currentClubByFmId=new Map(preview.save.players.map(p=>[p.id,p.club]));
    for(const transfer of oldFuture.data||[]){
     const currentClub=currentClubByFmId.get(Number(transfer.external_player_id));
-    if(currentClub&&sameClub(currentClub,transfer.to_club)&&preview.save.gameDate>=transfer.transfer_date&&transfer.status!=="Concretizada"){
+    if(currentClub&&sameClub(currentClub,transfer.to_club)&&transfer.status!=="Concretizada"){
      const playerRecord=byFmId.get(Number(transfer.external_player_id));
      const completed=await db.from("career_future_transfers").update({status:"Concretizada",completed_on:preview.save.gameDate,player_id:playerRecord?.id||null,updated_at:new Date().toISOString()}).eq("id",transfer.id).eq("owner_id",session.user.id);
      if(completed.error)throw completed.error;
