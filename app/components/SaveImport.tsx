@@ -147,18 +147,19 @@ export default function SaveImport({db,career,session,onDone}:Props){
     if(snap.error)throw snap.error;
     if(i%10===0){setProgress(Math.round((i+1)/squadPlayers.length*100));setMessage("A guardar jogadores e snapshots...");}
    }
+   const oldFuture=await db.from("career_future_transfers").select("id,external_player_id,to_club,to_club_id,transfer_date,transfer_type,offered_on,fee,status").eq("career_id",career.id).eq("owner_id",session.user.id);
+   if(oldFuture.error)throw oldFuture.error;
+   const completedKeys=new Set((oldFuture.data||[]).filter(t=>t.status==="Concretizada").map(t=>[t.external_player_id,t.to_club_id,t.transfer_date,t.transfer_type,t.offered_on,t.fee].join(":")));
    const futurePayloads=preview.futureTransfers.map(transfer=>{
     const playerRecord=byFmId.get(transfer.playerId);
     return {owner_id:session.user.id,career_id:career.id,player_id:playerRecord?.id||null,external_player_id:transfer.playerId,player_name:transfer.playerName,from_club:transfer.fromClub,from_club_id:transfer.fromClubId,to_club:transfer.toClub,to_club_id:transfer.toClubId,transfer_date:transfer.transferDate,offered_on:transfer.offeredOn,response_date:transfer.responseDate,transfer_type:transfer.type,fee:transfer.fee??0,loan_wage:transfer.loanWage,status:"Acordada",source_file:preview.fileName,source_data:{...transfer,formatVersion:preview.save.formatVersion,gameDate:preview.save.gameDate},updated_at:new Date().toISOString()};
-   });
+   }).filter(transfer=>!completedKeys.has([transfer.external_player_id,transfer.to_club_id,transfer.transfer_date,transfer.transfer_type,transfer.offered_on,transfer.fee].join(":")));
    let futureTransfersSaved=0;
    if(futurePayloads.length){
     const saved=await db.from("career_future_transfers").upsert(futurePayloads,{onConflict:"career_id,external_player_id,to_club_id,transfer_date,transfer_type,offered_on,fee"});
     if(saved.error)throw saved.error;
     futureTransfersSaved=futurePayloads.length;
    }
-   const oldFuture=await db.from("career_future_transfers").select("id,external_player_id,to_club,transfer_date,status").eq("career_id",career.id).eq("owner_id",session.user.id);
-   if(oldFuture.error)throw oldFuture.error;
    const currentClubByFmId=new Map(preview.save.players.map(p=>[p.id,p.club]));
    for(const transfer of oldFuture.data||[]){
     const currentClub=currentClubByFmId.get(Number(transfer.external_player_id));
