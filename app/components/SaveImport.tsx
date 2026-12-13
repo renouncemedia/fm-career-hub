@@ -149,7 +149,9 @@ export default function SaveImport({db,career,session,onDone}:Props){
    }
    const oldFuture=await db.from("career_future_transfers").select("id,external_player_id,to_club,to_club_id,transfer_date,transfer_type,offered_on,fee,status").eq("career_id",career.id).eq("owner_id",session.user.id);
    if(oldFuture.error)throw oldFuture.error;
-   const completedKeys=new Set((oldFuture.data||[]).filter(t=>t.status==="Concretizada").map(t=>[t.external_player_id,t.to_club_id,t.transfer_date,t.transfer_type,t.offered_on,t.fee].join(":")));
+   type StoredFutureTransfer = { id:string; external_player_id:number|string; to_club:string; to_club_id:number; transfer_date:string; transfer_type:"transfer"|"loan"; offered_on:string; fee:number|string|null; status:string };
+   const oldFutureRows=(oldFuture.data||[]) as StoredFutureTransfer[];
+   const completedKeys=new Set(oldFutureRows.filter(t=>t.status==="Concretizada").map(t=>[t.external_player_id,t.to_club_id,t.transfer_date,t.transfer_type,t.offered_on,t.fee].join(":")));
    const futurePayloads=preview.futureTransfers.map(transfer=>{
     const playerRecord=byFmId.get(transfer.playerId);
     return {owner_id:session.user.id,career_id:career.id,player_id:playerRecord?.id||null,external_player_id:transfer.playerId,player_name:transfer.playerName,from_club:transfer.fromClub,from_club_id:transfer.fromClubId,to_club:transfer.toClub,to_club_id:transfer.toClubId,transfer_date:transfer.transferDate,offered_on:transfer.offeredOn,response_date:transfer.responseDate,transfer_type:transfer.type,fee:transfer.fee??0,loan_wage:transfer.loanWage,status:"Acordada",source_file:preview.fileName,source_data:{...transfer,formatVersion:preview.save.formatVersion,gameDate:preview.save.gameDate},updated_at:new Date().toISOString()};
@@ -161,7 +163,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
     futureTransfersSaved=futurePayloads.length;
    }
    const currentClubByFmId=new Map(preview.save.players.map(p=>[p.id,p.club]));
-   for(const transfer of oldFuture.data||[]){
+   for(const transfer of oldFutureRows){
     const currentClub=currentClubByFmId.get(Number(transfer.external_player_id));
     if(currentClub&&sameClub(currentClub,transfer.to_club)&&transfer.status!=="Concretizada"){
      const playerRecord=byFmId.get(Number(transfer.external_player_id));
