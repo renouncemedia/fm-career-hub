@@ -6,7 +6,9 @@ create table if not exists public.career_future_transfers (
   external_player_id bigint not null,
   player_name text not null,
   from_club text,
+  from_club_id integer,
   to_club text not null,
+  to_club_id integer not null,
   transfer_date date not null,
   transfer_type text not null default 'transfer' check (transfer_type in ('transfer', 'loan')),
   fee numeric,
@@ -18,7 +20,7 @@ create table if not exists public.career_future_transfers (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint career_future_transfers_identity_unique
-    unique (career_id, external_player_id, to_club, transfer_date, transfer_type)
+    unique (career_id, external_player_id, to_club_id, transfer_date, transfer_type)
 );
 
 create index if not exists career_future_transfers_owner_career_idx
