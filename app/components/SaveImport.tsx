@@ -69,6 +69,8 @@ export default function SaveImport({db,career,session,onDone}:Props){
   setBusy(true);setError("");setDone("");setProgress(0);
   let created=0,updated=0,skipped=0;
   try{
+   const futureTableCheck=await db.from("career_future_transfers").select("id").eq("career_id",career.id).eq("owner_id",session.user.id).limit(1);
+   if(futureTableCheck.error)throw new Error("A tabela de transferências futuras ainda não está disponível. A migração Supabase tem de ser aplicada antes da importação. Nenhum dado foi alterado.");
    const {data:people,error:peopleError}=await db.from("players").select("id,full_name,external_ids").eq("owner_id",session.user.id);
    if(peopleError)throw peopleError;
    const {data:links,error:linkError}=await db.from("career_players").select("id,player_id").eq("career_id",career.id);
@@ -143,7 +145,12 @@ export default function SaveImport({db,career,session,onDone}:Props){
      if(l.error)throw l.error;created++;
     }
     byFmId.set(p.id,{id:playerId,external_ids:externalIds});
-    const snap=await db.from("player_attribute_snapshots").insert({owner_id:session.user.id,career_id:career.id,player_id:playerId,season_id:importedSeasonId,ca:p.ca,pa:p.pa,attributes:{...p.attributes,positionRatings:p.positionRatings,rawAttributes:p.rawAttributes,gameDate:preview.save.gameDate,formatVersion:preview.save.formatVersion},source:"Save FM24"});
+    const snapshotPayload={owner_id:session.user.id,career_id:career.id,player_id:playerId,season_id:importedSeasonId,ca:p.ca,pa:p.pa,attributes:{...p.attributes,positionRatings:p.positionRatings,rawAttributes:p.rawAttributes,gameDate:preview.save.gameDate,formatVersion:preview.save.formatVersion},source:"Save FM24"};
+    const previousSnapshot=await db.from("player_attribute_snapshots").select("id").eq("career_id",career.id).eq("player_id",playerId).eq("source","Save FM24").eq("attributes->>gameDate",preview.save.gameDate).limit(1).maybeSingle();
+    if(previousSnapshot.error)throw previousSnapshot.error;
+    const snap=previousSnapshot.data
+      ? await db.from("player_attribute_snapshots").update(snapshotPayload).eq("id",previousSnapshot.data.id).eq("owner_id",session.user.id)
+      : await db.from("player_attribute_snapshots").insert(snapshotPayload);
     if(snap.error)throw snap.error;
     if(i%10===0){setProgress(Math.round((i+1)/squadPlayers.length*100));setMessage("A guardar jogadores e snapshots...");}
    }
