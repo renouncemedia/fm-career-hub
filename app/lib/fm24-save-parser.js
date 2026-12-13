@@ -1169,22 +1169,22 @@ function dateOf(year, day) {
   return date.toISOString().slice(0, 10);
 }
 
-function readTransferTeamMap(b, dv, clubs) {
+function readTransferTeamMap(b, dv, clubs, end = b.length) {
   const clubIds = new Set(clubs.map((club) => club.id));
   const result = new Map();
   let p = b.indexOf(0xff);
-  while (p >= 0 && p + 26 < b.length) {
+  while (p >= 0 && p + 26 < end) {
     if (b[p + 1] === 0xff && b[p + 2] === 0xff && b[p + 3] === 0x00) {
       const national = b[p + 5] === 1;
       const clubId = dv.getUint32(p + 10, true) - 1;
       if (!national && clubIds.has(clubId)) {
         const nameLength = dv.getUint32(p + 14, true);
         const nameEnd = p + 18 + nameLength;
-        if (nameLength <= 100 && nameEnd + 10 <= b.length) {
+        if (nameLength <= 100 && nameEnd + 10 <= end) {
           const shortStart = nameEnd + 1;
           const shortLength = dv.getUint32(shortStart, true);
           const shortEnd = shortStart + 4 + shortLength;
-          if (shortLength <= 100 && shortEnd + 9 <= b.length) {
+          if (shortLength <= 100 && shortEnd + 9 <= end) {
             const number = dv.getUint32(shortEnd + 1, true);
             const uid = dv.getUint32(shortEnd + 5, true);
             if (number < 1000000 && uid && uid !== 0xffffffff) result.set(number, clubId);
@@ -1295,7 +1295,7 @@ async function parseSave(rawBytes, onProgress = () => {}) {
   const clubMap = new Map(clubs.map((c) => [c.id, c]));
   const teams = readTeams(b, dv, clubs, names.start, new Set(people.filter((p) => p.id >= 0).map((p) => p.id)));
   const teamMap = new Map(teams.map((t) => [t.ordinal + 1, t]));
-  for (const [number, clubId] of readTransferTeamMap(b, dv, clubs)) {
+  for (const [number, clubId] of readTransferTeamMap(b, dv, clubs, names.start)) {
     const current = teamMap.get(number);
     teamMap.set(number, { ...(current || {}), club: clubId });
   }
