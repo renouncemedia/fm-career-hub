@@ -1174,7 +1174,7 @@ function readTransferTeamMap(b, dv, clubs, end = b.length) {
   const result = new Map();
   let p = b.indexOf(0xff);
   while (p >= 0 && p + 26 < end) {
-    if (b[p + 1] === 0xff && b[p + 2] === 0xff && b[p + 3] === 0x00) {
+    if (b[p + 1] === 0xff && b[p + 2] === 0xff && b[p + 3] === 0x00 && b[p + 8] === 0xff) {
       const national = b[p + 5] === 1;
       const clubId = dv.getUint32(p + 10, true) - 1;
       if (!national && clubIds.has(clubId)) {
