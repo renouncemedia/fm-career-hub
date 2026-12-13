@@ -80,7 +80,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
    }
    const linkByPlayer=new Map((links||[]).map((x:any)=>[x.player_id,x.id]));
    let importedSeasonId:string|null=null;
-   if(preview.save.gameDate){
+   if(fields.length>0&&preview.save.gameDate){
     const gameDate=new Date(preview.save.gameDate);
     if(Number.isFinite(gameDate.getTime())){
      const year=gameDate.getUTCFullYear(),month=gameDate.getUTCMonth()+1;
