@@ -171,7 +171,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
    }
    const log=await db.from("import_jobs").insert({owner_id:session.user.id,career_id:career.id,source_format:"fm24-save",file_name:preview.fileName,status:"completed",records_total:preview.save.players.length,records_created:created,records_updated:updated,records_skipped:skipped,report:{gameDate:preview.save.gameDate,formatVersion:preview.save.formatVersion,saveName:preview.save.name,warnings:preview.save.warnings,futureTransfersSaved},completed_at:new Date().toISOString()});
    if(log.error)throw log.error;
-   setDone("Importação concluída: "+created+" novos, "+updated+" atualizados, "+skipped+" ignorados.");
+   setDone("Importação concluída: "+created+" novos, "+updated+" atualizados, "+skipped+" ignorados; "+futureTransfersSaved+" transferências futuras registadas.");
    setPreview(null);await onDone();
   }catch(e:any){setError(e.message||"Erro ao guardar os dados importados.");}
   setBusy(false);
