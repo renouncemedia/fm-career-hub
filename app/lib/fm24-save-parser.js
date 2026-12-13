@@ -1196,8 +1196,8 @@ function parseFutureTransfers(buffer, gameDate, players, clubs, teamMap) {
     const destinationTeamId = dv.getUint32(i + 8, true);
     const squadTeamId = dv.getUint32(i + 13, true);
     const fee = dv.getUint32(i + 17, true);
-    if (!personId || personId >= 1000000 || !destinationTeamId || destinationTeamId >= 100000 ||
-        !squadTeamId || squadTeamId >= 100000 || fee >= 1000000000) continue;
+    if (!personId || personId >= 10000000 || !destinationTeamId || destinationTeamId >= 500000 ||
+        !squadTeamId || squadTeamId >= 500000 || fee >= 1000000000) continue;
     const tailStart = i + 21;
     const tailEnd = Math.min(data.length, tailStart + 80);
     if (tailEnd - tailStart <= 8) continue;
