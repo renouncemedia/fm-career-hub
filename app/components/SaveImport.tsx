@@ -142,17 +142,20 @@ export default function SaveImport({db,career,session,onDone}:Props){
      const l=await db.from("career_players").insert({owner_id:session.user.id,career_id:career.id,player_id:playerId,squad_status:"Plantel principal",club_name:p.club||null,position:p.positions.join(", "),ca:p.ca,ca_novo:fields.includes("caNovo")&&p.pa>=minPAForCaNovo?p.ca:null,pa:p.pa,age:p.age});
      if(l.error)throw l.error;created++;
     }
+    byFmId.set(p.id,{id:playerId,external_ids:externalIds});
     const snap=await db.from("player_attribute_snapshots").insert({owner_id:session.user.id,career_id:career.id,player_id:playerId,season_id:importedSeasonId,ca:p.ca,pa:p.pa,attributes:{...p.attributes,positionRatings:p.positionRatings,rawAttributes:p.rawAttributes,gameDate:preview.save.gameDate,formatVersion:preview.save.formatVersion},source:"Save FM24"});
     if(snap.error)throw snap.error;
     if(i%10===0){setProgress(Math.round((i+1)/squadPlayers.length*100));setMessage("A guardar jogadores e snapshots...");}
    }
-   let futureTransfersSaved=0;
-   for(const transfer of preview.futureTransfers){
+   const futurePayloads=preview.futureTransfers.map(transfer=>{
     const playerRecord=byFmId.get(transfer.playerId);
-    const payload={owner_id:session.user.id,career_id:career.id,player_id:playerRecord?.id||null,external_player_id:transfer.playerId,player_name:transfer.playerName,from_club:transfer.fromClub,to_club:transfer.toClub,transfer_date:transfer.transferDate,transfer_type:transfer.type,fee:transfer.fee,loan_wage:transfer.loanWage,status:"Acordada",source_file:preview.fileName,source_data:{...transfer,formatVersion:preview.save.formatVersion,gameDate:preview.save.gameDate},updated_at:new Date().toISOString()};
-    const saved=await db.from("career_future_transfers").upsert(payload,{onConflict:"career_id,external_player_id,to_club,transfer_date,transfer_type"});
+    return {owner_id:session.user.id,career_id:career.id,player_id:playerRecord?.id||null,external_player_id:transfer.playerId,player_name:transfer.playerName,from_club:transfer.fromClub,to_club:transfer.toClub,transfer_date:transfer.transferDate,transfer_type:transfer.type,fee:transfer.fee,loan_wage:transfer.loanWage,status:"Acordada",source_file:preview.fileName,source_data:{...transfer,formatVersion:preview.save.formatVersion,gameDate:preview.save.gameDate},updated_at:new Date().toISOString()};
+   });
+   let futureTransfersSaved=0;
+   if(futurePayloads.length){
+    const saved=await db.from("career_future_transfers").upsert(futurePayloads,{onConflict:"career_id,external_player_id,to_club,transfer_date,transfer_type"});
     if(saved.error)throw saved.error;
-    futureTransfersSaved++;
+    futureTransfersSaved=futurePayloads.length;
    }
    const oldFuture=await db.from("career_future_transfers").select("id,external_player_id,to_club,transfer_date,status").eq("career_id",career.id).eq("owner_id",session.user.id);
    if(oldFuture.error)throw oldFuture.error;
@@ -160,7 +163,8 @@ export default function SaveImport({db,career,session,onDone}:Props){
    for(const transfer of oldFuture.data||[]){
     const currentClub=currentClubByFmId.get(Number(transfer.external_player_id));
     if(currentClub&&sameClub(currentClub,transfer.to_club)&&preview.save.gameDate>=transfer.transfer_date&&transfer.status!=="Concretizada"){
-     const completed=await db.from("career_future_transfers").update({status:"Concretizada",completed_on:preview.save.gameDate,updated_at:new Date().toISOString()}).eq("id",transfer.id).eq("owner_id",session.user.id);
+     const playerRecord=byFmId.get(Number(transfer.external_player_id));
+     const completed=await db.from("career_future_transfers").update({status:"Concretizada",completed_on:preview.save.gameDate,player_id:playerRecord?.id||null,updated_at:new Date().toISOString()}).eq("id",transfer.id).eq("owner_id",session.user.id);
      if(completed.error)throw completed.error;
     }
    }
