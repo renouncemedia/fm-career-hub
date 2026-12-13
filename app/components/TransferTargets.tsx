@@ -270,6 +270,8 @@ export default function TransferTargets({ db, career, session, onAddToSquad }: {
   const previewExisting = pending ? pending.rows.filter(row => matchTarget(row, targets)).length : 0;
   const activeCount = targets.filter(target => !["Contratado", "Descartado"].includes(target.status)).length;
   const priorityCount = targets.filter(target => target.status === "Prioritário" || target.status === "Em negociação").length;
+  const activeFutureTransfers = futureTransfers.filter(transfer => transfer.status === "Acordada");
+  const completedFutureTransfersCount = futureTransfers.filter(transfer => transfer.status === "Concretizada").length;
 
   return <section className="career-module">
     <div className="stat-grid kpi-grid">
@@ -308,11 +310,11 @@ export default function TransferTargets({ db, career, session, onAddToSquad }: {
     <div className="panel cm-panel">
       <div className="panel-heading">
         <div><p className="eyebrow">MERCADO · SAVE FM24</p><h2>Transferências a caminho</h2><p className="module-description">Movimentos acordados detetados no save, sem antecipar a entrada do jogador no Plantel.</p></div>
-        <span className="status-tag">{futureTransfers.length} registos</span>
+        <span className="status-tag">{activeFutureTransfers.length} pendentes</span>
       </div>
-      {futureTransfers.length===0 ? <div className="empty">Ainda não foram detetadas transferências futuras. Importa um save FM24 para preencher esta secção.</div> :
+      {activeFutureTransfers.length===0 ? <div className="empty">{completedFutureTransfersCount>0?`Não existem transferências pendentes. ${completedFutureTransfersCount} movimentos anteriores já foram concretizados.`:"Ainda não foram detetadas transferências futuras. Importa um save FM24 para preencher esta secção."}</div> :
         <div className="table-wrap"><table><thead><tr><th>JOGADOR</th><th>ORIGEM</th><th>DESTINO</th><th>DATA</th><th>TIPO</th><th>VALOR</th><th>ESTADO</th></tr></thead><tbody>
-          {futureTransfers.map(transfer=><tr key={transfer.id}>
+          {activeFutureTransfers.map(transfer=><tr key={transfer.id}>
             <td><strong>{transfer.player_name}</strong></td>
             <td>{transfer.from_club||"—"}</td><td>{transfer.to_club}</td>
             <td>{new Date(transfer.transfer_date+"T00:00:00").toLocaleDateString("pt-PT")}</td>
@@ -321,7 +323,7 @@ export default function TransferTargets({ db, career, session, onAddToSquad }: {
             <td><span className="status-tag">{transfer.status}</span></td>
           </tr>)}
         </tbody></table></div>}
-      <div className="table-foot"><span>{futureTransfers.length} movimentos registados</span><span>As transferências concretizadas são mantidas no histórico</span></div>
+      <div className="table-foot"><span>{activeFutureTransfers.length} movimentos pendentes</span><span>{completedFutureTransfersCount} concretizados, mantidos no histórico</span></div>
     </div>
     {pending && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !saving) setPending(null); }}>
       <div className="player-modal">
