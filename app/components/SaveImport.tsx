@@ -149,11 +149,11 @@ export default function SaveImport({db,career,session,onDone}:Props){
    }
    const futurePayloads=preview.futureTransfers.map(transfer=>{
     const playerRecord=byFmId.get(transfer.playerId);
-    return {owner_id:session.user.id,career_id:career.id,player_id:playerRecord?.id||null,external_player_id:transfer.playerId,player_name:transfer.playerName,from_club:transfer.fromClub,to_club:transfer.toClub,transfer_date:transfer.transferDate,transfer_type:transfer.type,fee:transfer.fee,loan_wage:transfer.loanWage,status:"Acordada",source_file:preview.fileName,source_data:{...transfer,formatVersion:preview.save.formatVersion,gameDate:preview.save.gameDate},updated_at:new Date().toISOString()};
+    return {owner_id:session.user.id,career_id:career.id,player_id:playerRecord?.id||null,external_player_id:transfer.playerId,player_name:transfer.playerName,from_club:transfer.fromClub,from_club_id:transfer.fromClubId,to_club:transfer.toClub,to_club_id:transfer.toClubId,transfer_date:transfer.transferDate,transfer_type:transfer.type,fee:transfer.fee,loan_wage:transfer.loanWage,status:"Acordada",source_file:preview.fileName,source_data:{...transfer,formatVersion:preview.save.formatVersion,gameDate:preview.save.gameDate},updated_at:new Date().toISOString()};
    });
    let futureTransfersSaved=0;
    if(futurePayloads.length){
-    const saved=await db.from("career_future_transfers").upsert(futurePayloads,{onConflict:"career_id,external_player_id,to_club,transfer_date,transfer_type"});
+    const saved=await db.from("career_future_transfers").upsert(futurePayloads,{onConflict:"career_id,external_player_id,to_club_id,transfer_date,transfer_type"});
     if(saved.error)throw saved.error;
     futureTransfersSaved=futurePayloads.length;
    }
