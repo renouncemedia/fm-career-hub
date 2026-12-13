@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { parseSave, type FM24Save, type FM24Player } from "../lib/fm24-save-parser";
 
 type Props = { db:any; career:any; session:any; onDone:()=>Promise<void> };
-type Preview = { save:FM24Save; fileName:string; existing:number; fresh:number; ambiguous:number; unmatched:number; squad:number; otherClubs:number; noClub:number };
+type Preview = { save:FM24Save; fileName:string; existing:number; fresh:number; ambiguous:number; unmatched:number; squad:number; otherClubs:number; noClub:number; futureTransfers:FM24Save["futureTransfers"] };
 const normalise=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const uniqueByName=(players:FM24Player[])=>{const m=new Map<string,number>();for(const p of players){const k=normalise(p.fullName||p.name);m.set(k,(m.get(k)||0)+1);}return m;};
 const clubKey=(value:string|null|undefined)=>{
@@ -27,7 +27,7 @@ export default function SaveImport({db,career,session,onDone}:Props){
  const [fields,setFields]=useState<string[]>(["name","birthDate","nationality","positions","ca","pa","age","club"]);
  const [minPAForCaNovo,setMinPAForCaNovo]=useState(150);
  const importFields=[["name","Nome"],["birthDate","Data de nascimento"],["nationality","Nacionalidade"],["positions","Posição"],["ca","CA"],["pa","PA / CA potencial"],["caNovo","CA Novo"],["age","Idade"],["club","Clube"]];
- const counts=useMemo(()=>preview?{total:preview.save.players.length,existing:preview.existing,fresh:preview.fresh,ambiguous:preview.ambiguous,unmatched:preview.unmatched,squad:preview.squad,otherClubs:preview.otherClubs,noClub:preview.noClub}:null,[preview]);
+ const counts=useMemo(()=>preview?{total:preview.save.players.length,existing:preview.existing,fresh:preview.fresh,ambiguous:preview.ambiguous,unmatched:preview.unmatched,squad:preview.squad,otherClubs:preview.otherClubs,noClub:preview.noClub,futureTransfers:preview.futureTransfers.length}:null,[preview]);
  async function inspect(file?:File){
   if(!file)return;
   setBusy(true);setError("");setDone("");setPreview(null);setProgress(0);
@@ -58,7 +58,8 @@ export default function SaveImport({db,career,session,onDone}:Props){
     else fresh++;
    }
    unmatched=0;
-   setPreview({save,fileName:file.name,existing,fresh,ambiguous,unmatched,squad,otherClubs,noClub});
+   const futureTransfers=save.futureTransfers.filter(t=>sameClub(t.fromClub,targetClub)||sameClub(t.toClub,targetClub));
+   setPreview({save,fileName:file.name,existing,fresh,ambiguous,unmatched,squad,otherClubs,noClub,futureTransfers});
    setMessage("Análise concluída. Confirma antes de importar.");
   }catch(e:any){setError(e.message||"Não foi possível analisar o save.");}
   setBusy(false);
@@ -145,7 +146,25 @@ export default function SaveImport({db,career,session,onDone}:Props){
     if(snap.error)throw snap.error;
     if(i%10===0){setProgress(Math.round((i+1)/squadPlayers.length*100));setMessage("A guardar jogadores e snapshots...");}
    }
-   const log=await db.from("import_jobs").insert({owner_id:session.user.id,career_id:career.id,source_format:"fm24-save",file_name:preview.fileName,status:"completed",records_total:preview.save.players.length,records_created:created,records_updated:updated,records_skipped:skipped,report:{gameDate:preview.save.gameDate,formatVersion:preview.save.formatVersion,saveName:preview.save.name,warnings:preview.save.warnings},completed_at:new Date().toISOString()});
+   let futureTransfersSaved=0;
+   for(const transfer of preview.futureTransfers){
+    const playerRecord=byFmId.get(transfer.playerId);
+    const payload={owner_id:session.user.id,career_id:career.id,player_id:playerRecord?.id||null,external_player_id:transfer.playerId,player_name:transfer.playerName,from_club:transfer.fromClub,to_club:transfer.toClub,transfer_date:transfer.transferDate,transfer_type:transfer.type,fee:transfer.fee,loan_wage:transfer.loanWage,status:"Acordada",source_file:preview.fileName,source_data:{...transfer,formatVersion:preview.save.formatVersion,gameDate:preview.save.gameDate},updated_at:new Date().toISOString()};
+    const saved=await db.from("career_future_transfers").upsert(payload,{onConflict:"career_id,external_player_id,to_club,transfer_date,transfer_type"});
+    if(saved.error)throw saved.error;
+    futureTransfersSaved++;
+   }
+   const oldFuture=await db.from("career_future_transfers").select("id,external_player_id,to_club,transfer_date,status").eq("career_id",career.id).eq("owner_id",session.user.id);
+   if(oldFuture.error)throw oldFuture.error;
+   const currentClubByFmId=new Map(preview.save.players.map(p=>[p.id,p.club]));
+   for(const transfer of oldFuture.data||[]){
+    const currentClub=currentClubByFmId.get(Number(transfer.external_player_id));
+    if(currentClub&&sameClub(currentClub,transfer.to_club)&&preview.save.gameDate>=transfer.transfer_date&&transfer.status!=="Concretizada"){
+     const completed=await db.from("career_future_transfers").update({status:"Concretizada",completed_on:preview.save.gameDate,updated_at:new Date().toISOString()}).eq("id",transfer.id).eq("owner_id",session.user.id);
+     if(completed.error)throw completed.error;
+    }
+   }
+   const log=await db.from("import_jobs").insert({owner_id:session.user.id,career_id:career.id,source_format:"fm24-save",file_name:preview.fileName,status:"completed",records_total:preview.save.players.length,records_created:created,records_updated:updated,records_skipped:skipped,report:{gameDate:preview.save.gameDate,formatVersion:preview.save.formatVersion,saveName:preview.save.name,warnings:preview.save.warnings,futureTransfersSaved},completed_at:new Date().toISOString()});
    if(log.error)throw log.error;
    setDone("Importação concluída: "+created+" novos, "+updated+" atualizados, "+skipped+" ignorados.");
    setPreview(null);await onDone();
@@ -156,10 +175,11 @@ export default function SaveImport({db,career,session,onDone}:Props){
   <div className="panel-heading"><div><p className="eyebrow">IMPORTAÇÃO AVANÇADA</p><h2>Save Football Manager 2024</h2></div><span className="status-tag">FM24 · 24.3</span></div>
   <p className="intro">Lê o ficheiro .fm e importa para o plantel apenas os jogadores cujo clube coincide com o clube da carreira. Os restantes clubes são ignorados. O parser só valida saves no formato <b>24.3.0+0</b>.</p>
   <input ref={input} type="file" accept=".fm" hidden onChange={e=>void inspect(e.target.files?.[0])}/>
-  <div className="panel-actions"><button className="outline-btn" disabled={busy} onClick={()=>input.current?.click()}>{busy?"A analisar...":"Selecionar save .fm"}</button>{preview&&<button className="primary-btn" disabled={busy||fields.length===0} onClick={()=>void apply()}>Importar jogadores</button>}</div>
+  <div className="panel-actions"><button className="outline-btn" disabled={busy} onClick={()=>input.current?.click()}>{busy?"A analisar...":"Selecionar save .fm"}</button>{preview&&<button className="primary-btn" disabled={busy||fields.length===0} onClick={()=>void apply()}>Importar jogadores e transferências</button>}</div>
   {preview&&<div className="import-field-picker"><h3>Escolhe o que atualizar nos jogadores existentes</h3><p className="module-description">Os campos desmarcados ficam exatamente como estão. Os jogadores novos recebem os dados disponíveis no ficheiro.</p><div className="form-grid">{importFields.map(([key,label])=><label key={key}><input type="checkbox" checked={fields.includes(key)} onChange={e=>setFields(old=>e.target.checked?[...old,key]:old.filter(x=>x!==key))}/> {label}</label>)}</div>{fields.includes("caNovo")&&<label className="ca-novo-threshold">Atualizar CA Novo apenas em jogadores com PA igual ou superior a <input type="number" min="0" max="200" value={minPAForCaNovo} onChange={e=>setMinPAForCaNovo(Number(e.target.value)||0)}/></label>}</div>}
   {busy&&<div style={{marginTop:14}}><div className="filters"><b>{progress}%</b><span>{message}</span></div><div style={{height:7,background:"var(--line)",borderRadius:8,overflow:"hidden"}}><div style={{height:"100%",width:progress+"%",background:"var(--accent)",transition:"width .2s"}}/></div></div>}
-  {counts&&<><div className="stat-grid" style={{marginTop:16}}><article><span>JOGADORES NO SAVE</span><strong>{counts.total}</strong></article><article><span>DO TEU CLUBE</span><strong>{counts.squad}</strong></article><article><span>OUTROS CLUBES (IGNORADOS)</span><strong>{counts.otherClubs}</strong></article><article><span>SEM CLUBE (IGNORADOS)</span><strong>{counts.noClub}</strong></article></div><div className="stat-grid" style={{marginTop:10}}><article><span>JÁ NA CARREIRA</span><strong>{counts.existing}</strong></article><article><span>REGISTOS NOVOS</span><strong>{counts.fresh}</strong></article><article><span>NOMES AMBÍGUOS</span><strong>{counts.ambiguous}</strong></article><article><span>A IMPORTAR</span><strong>{counts.squad}</strong></article></div></>}
+  {counts&&<><div className="stat-grid" style={{marginTop:16}}><article><span>JOGADORES NO SAVE</span><strong>{counts.total}</strong></article><article><span>DO TEU CLUBE</span><strong>{counts.squad}</strong></article><article><span>OUTROS CLUBES (IGNORADOS)</span><strong>{counts.otherClubs}</strong></article><article><span>SEM CLUBE (IGNORADOS)</span><strong>{counts.noClub}</strong></article><article><span>TRANSFERÊNCIAS FUTURAS</span><strong>{counts.futureTransfers}</strong></article></div><div className="stat-grid" style={{marginTop:10}}><article><span>JÁ NA CARREIRA</span><strong>{counts.existing}</strong></article><article><span>REGISTOS NOVOS</span><strong>{counts.fresh}</strong></article><article><span>NOMES AMBÍGUOS</span><strong>{counts.ambiguous}</strong></article><article><span>A IMPORTAR</span><strong>{counts.squad}</strong></article></div></>}
+  {preview&&preview.futureTransfers.length>0&&<div className="import-field-picker"><h3>Transferências futuras acordadas</h3><p className="module-description">{preview.futureTransfers.length} movimentos futuros envolvendo {career.club_name||"o clube da carreira"}. Serão guardados separadamente e não alteram o clube atual dos jogadores.</p><div className="table-wrap"><table><thead><tr><th>JOGADOR</th><th>ORIGEM</th><th>DESTINO</th><th>DATA</th><th>TIPO</th><th>VALOR (£)</th></tr></thead><tbody>{preview.futureTransfers.slice(0,12).map((t,i)=><tr key={t.playerId+"-"+t.transferDate+"-"+i}><td>{t.playerName}</td><td>{t.fromClub||"—"}</td><td>{t.toClub}</td><td>{new Date(t.transferDate+"T00:00:00").toLocaleDateString("pt-PT")}</td><td>{t.type==="loan"?"Empréstimo":"Transferência"}</td><td>{t.fee===null?"—":new Intl.NumberFormat("pt-PT",{maximumFractionDigits:0}).format(t.fee)}</td></tr>)}</tbody></table></div>{preview.futureTransfers.length>12&&<p className="module-description">A mostrar 12 de {preview.futureTransfers.length} movimentos.</p>}</div>}
   {preview&&preview.save.warnings.length>0&&<p className="alert">{preview.save.warnings.join(" ")}</p>}
   {error&&<p className="alert error">{error}</p>}{done&&<p className="alert success">{done}</p>}
  </section>;
