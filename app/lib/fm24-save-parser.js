@@ -1248,6 +1248,7 @@ function parseFutureTransfers(buffer, gameDate, players, clubs, teamMap) {
     const destinationClub = destinationClubId === null ? null : clubById.get(destinationClubId);
     if (!player || !destinationClub) continue;
     const sourceClub = player.clubId === null ? null : clubById.get(player.clubId);
+    if (sourceClub && sourceClub.id === destinationClub.id) continue;
     const isLoan = marker === 0x03;
     const offer = {
       playerId: player.id,
