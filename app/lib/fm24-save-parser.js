@@ -1185,11 +1185,11 @@ function readTransferTeamMap(b, dv, clubs, end = b.length) {
           const shortStart = nameEnd + 1;
           const shortLength = dv.getUint32(shortStart, true);
           const shortEnd = shortStart + 4 + shortLength;
-          if (!/[\\u0000-\\u001f\\ufffd]/.test(ownName) && shortLength <= 100 && shortEnd + 9 <= end) {
+          if (!/[\u0000-\u001f\ufffd]/.test(ownName) && shortLength <= 100 && shortEnd + 9 <= end) {
             const ownShort = utf8Slice(b, shortStart + 4, shortEnd);
             const number = dv.getUint32(shortEnd + 1, true);
             const uid = dv.getUint32(shortEnd + 5, true);
-            if (!/[\\u0000-\\u001f\\ufffd]/.test(ownShort) && number < 1000000 && uid && uid !== 0xffffffff)
+            if (!/[\u0000-\u001f\ufffd]/.test(ownShort) && number < 1000000 && uid && uid !== 0xffffffff)
               result.set(number, clubId);
           }
         }
