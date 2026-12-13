@@ -1168,6 +1168,79 @@ function dateOf(year, day) {
   const date = new Date(Date.UTC(year, 0, day));
   return date.toISOString().slice(0, 10);
 }
+
+const ZSTD_MAGIC_BYTES = [0x28, 0xb5, 0x2f, 0xfd];
+function parseFutureTransfers(buffer, gameDate, players, clubs, teamMap) {
+  let firstBlock = -1;
+  for (let i = 0; i <= buffer.length - 4; i++) {
+    if (ZSTD_MAGIC_BYTES.every((value, j) => buffer[i + j] === value)) { firstBlock = i; break; }
+  }
+  const data = firstBlock < 0 ? buffer : buffer.subarray(0, firstBlock);
+  const dv = dvOf(data);
+  const playerById = new Map(players.map((player) => [player.id, player]));
+  const clubById = new Map(clubs.map((club) => [club.id, club]));
+  const found = new Map();
+  const gameDay = gameDate;
+  const readDate = (at) => {
+    if (at < 0 || at + 4 > data.length) return null;
+    const day = dv.getUint16(at, true) & 511;
+    const year = dv.getUint16(at + 2, true);
+    if (day < 1 || day > 366 || year < 1990 || year > 2200) return null;
+    return dateOf(year, day);
+  };
+  for (let i = 0; i + 21 <= data.length; i++) {
+    const marker = data[i];
+    if ((marker !== 0x02 && marker !== 0x03) || data[i + 1] !== 0x0d || data[i + 2] !== 0x00 ||
+        data[i + 7] !== 0x00 || data[i + 12] !== 0x00) continue;
+    const personId = dv.getUint32(i + 3, true);
+    const destinationTeamId = dv.getUint32(i + 8, true);
+    const squadTeamId = dv.getUint32(i + 13, true);
+    const fee = dv.getUint32(i + 17, true);
+    if (!personId || personId >= 1000000 || !destinationTeamId || destinationTeamId >= 100000 ||
+        !squadTeamId || squadTeamId >= 100000 || fee >= 1000000000) continue;
+    const tailStart = i + 21;
+    const tailEnd = Math.min(data.length, tailStart + 80);
+    if (tailEnd - tailStart <= 8) continue;
+    const status = data[tailStart + 8];
+    if (status !== 0x13) continue;
+    const dates = new Set();
+    for (let at = tailStart; at + 4 <= tailEnd; at++) {
+      const value = readDate(at);
+      if (value) dates.add(value);
+    }
+    const orderedDates = [...dates].sort();
+    if (!orderedDates.length) continue;
+    const completesOn = orderedDates[orderedDates.length - 1];
+    if (completesOn <= gameDay) continue;
+    const player = playerById.get(personId);
+    const destinationTeam = teamMap.get(destinationTeamId);
+    const destinationClubId = destinationTeam?.club ?? null;
+    const destinationClub = destinationClubId === null ? null : clubById.get(destinationClubId);
+    if (!player || !destinationClub) continue;
+    const sourceClub = player.clubId === null ? null : clubById.get(player.clubId);
+    const isLoan = marker === 0x03;
+    const offer = {
+      playerId: player.id,
+      playerUid: player.uid,
+      playerName: player.fullName || player.name,
+      fromClubId: player.clubId,
+      fromClub: sourceClub?.shortName ?? player.club ?? null,
+      toClubId: destinationClub.id,
+      toClub: destinationClub.shortName,
+      transferDate: completesOn,
+      offeredOn: orderedDates[0],
+      responseDate: orderedDates.length > 1 ? orderedDates[1] : null,
+      fee: isLoan ? null : fee,
+      loanWage: isLoan ? fee : null,
+      type: isLoan ? "loan" : "transfer",
+      status: "Acordada",
+      sourceStatus: status,
+    };
+    const key = [personId, destinationTeamId, fee, offer.offeredOn, isLoan ? "loan" : "transfer"].join(":");
+    if (!found.has(key)) found.set(key, offer);
+  }
+  return [...found.values()].sort((a, b) => a.transferDate.localeCompare(b.transferDate) || a.playerName.localeCompare(b.playerName));
+}
 async function parseSave(rawBytes, onProgress = () => {}) {
   onProgress(2, 'A ler índice do save…'); await tick();
   const a = new SaveArchive(rawBytes);
@@ -1228,7 +1301,16 @@ async function parseSave(rawBytes, onProgress = () => {}) {
   const warnings = [];
   if (ambiguous + unbound)
     warnings.push(`${ambiguous + unbound} registos ambíguos foram excluídos por segurança.`);
-  return { name: a.name, formatVersion, gameDate, players, clubs, warnings };
+  let futureTransfers = [];
+  if (a.members.some((member) => member.name === 'transfer_man.dat')) {
+    try {
+      const transferData = a.member('transfer_man.dat');
+      futureTransfers = parseFutureTransfers(transferData, gameDate, players, clubs, teamMap);
+    } catch (error) {
+      warnings.push('Não foi possível ler as transferências futuras deste save; os jogadores e restantes dados foram preservados.');
+    }
+  }
+  return { name: a.name, formatVersion, gameDate, players, clubs, futureTransfers, warnings };
 }
 
 /* ---------- mapa de nações (id -> nome) ---------- */
